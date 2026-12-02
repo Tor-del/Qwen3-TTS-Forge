@@ -14,6 +14,8 @@ jobs:
   build:
     runs-on: windows-2025
     timeout-minutes: 30
+    outputs:
+      release_tag: ${{ steps.installer.outputs.release_tag }}
     steps:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -41,20 +43,23 @@ jobs:
           }
           $compiler | Out-File -LiteralPath $env:GITHUB_PATH -Encoding utf8 -Append
       - name: Build installer and checksum
+        id: installer
         shell: pwsh
         run: |
           ./Build-Installer.ps1
           $setup = Get-Item -LiteralPath 'dist/Qwen3TtsForge-Setup-x64.exe'
           $appVersion = ([xml](Get-Content -Raw 'Studio/Studio.csproj')).Project.PropertyGroup.Version
+          $releaseTag = "v$appVersion"
           $installerVersion = $setup.VersionInfo.ProductVersion.Trim()
           if ($installerVersion -ne $appVersion) {
             throw "Installer version $installerVersion does not match app version $appVersion."
           }
-          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -cne "v$appVersion") {
-            throw "Release tag must be v$appVersion."
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -cne $releaseTag) {
+            throw "Release tag must be $releaseTag."
           }
           $hash = (Get-FileHash -LiteralPath $setup.FullName).Hash.ToLowerInvariant()
           "$hash  $($setup.Name)" | Set-Content -LiteralPath ($setup.FullName + '.sha256') -Encoding ascii
+          "release_tag=$releaseTag" >> $env:GITHUB_OUTPUT
       - name: Upload Windows installer
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -65,9 +70,14 @@ jobs:
           if-no-files-found: error
 
   publish:
-    if: github.event_name == 'push' && github.ref_type == 'tag' && github.repository == 'Tor-del/Qwen3-TTS-Forge'
+    if: >-
+      github.repository == 'Tor-del/Qwen3-TTS-Forge' &&
+      ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+       (github.event_name == 'push' && github.ref_type == 'tag'))
     needs: build
     runs-on: ubuntu-latest
+    concurrency:
+      group: release-${{ needs.build.outputs.release_tag }}
     permissions:
       contents: write
     steps:
@@ -80,8 +90,29 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ needs.build.outputs.release_tag }}
+        shell: bash
+        working-directory: release
         run: |
-          cd release
           sha256sum --check Qwen3TtsForge-Setup-x64.exe.sha256
-          gh release create "$GITHUB_REF_NAME" Qwen3TtsForge-Setup-x64.exe Qwen3TtsForge-Setup-x64.exe.sha256 \
-            --verify-tag --title "Qwen3 TTS Forge $GITHUB_REF_NAME" --generate-notes
+          tag_ref="refs/tags/$RELEASE_TAG"
+          matching_ref="$(gh api "repos/$GH_REPO/git/matching-refs/tags/$RELEASE_TAG" \
+            --jq ".[] | select(.ref == \"$tag_ref\") | .ref")"
+          if [ -z "$matching_ref" ]; then
+            gh api "repos/$GH_REPO/git/refs" -f ref="$tag_ref" -f sha="$GITHUB_SHA" --silent
+          fi
+          tag_sha="$(gh api "repos/$GH_REPO/commits/$tag_ref" --jq .sha)"
+          if [ "$tag_sha" != "$GITHUB_SHA" ]; then
+            echo "::error::Release tag $RELEASE_TAG already points at $tag_sha instead of $GITHUB_SHA."
+            exit 1
+          fi
+          if draft="$(gh release view "$RELEASE_TAG" --json isDraft --jq .isDraft 2>/dev/null)"; then
+            if [ "$draft" = true ]; then
+              echo "::error::A draft release already exists for $RELEASE_TAG."
+              exit 1
+            fi
+            echo "Release $RELEASE_TAG already exists."
+            exit 0
+          fi
+          gh release create "$RELEASE_TAG" Qwen3TtsForge-Setup-x64.exe Qwen3TtsForge-Setup-x64.exe.sha256 \
+            --verify-tag --title "Qwen3 TTS Forge $RELEASE_TAG" --generate-notes

@@ -10,7 +10,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <AssemblyName>Qwen3TtsForge</AssemblyName>
-    <Version>1.9.8</Version>
+    <Version>1.9.9</Version>
     <Product>Qwen3 TTS Forge</Product>
     <Authors>Tor-del</Authors>
     <RepositoryUrl>https://github.com/Tor-del/Qwen3-TTS-Forge</RepositoryUrl>
