@@ -1,0 +1,13 @@
+{
+  "Id": "98ddb32f-b114-50ca-8ae2-b0c10bbbd41e",
+  "Name": "Anna · RU",
+  "Transcript": "Сегодня ясное утро. Я открыла окно и услышала, как в саду поют птицы. Через несколько минут мы отправимся на прогулку.",
+  "Extension": ".wav",
+  "Description": "A native Russian woman in her early thirties with a warm mid-range voice. Calm audiobook narration with clear diction and gentle phrasing. Speak naturally in standard Russian.",
+  "ApiAvailable": true,
+  "Synthesis": {
+    "Language": "Russian",
+    "Compact": false,
+    "Speed": 0.95
+  }
+}

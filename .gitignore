@@ -1,0 +1,17 @@
+.python/
+.venv/
+.uv-cache/
+.nuget/
+.models/
+.runtime/
+dist/
+bin/
+obj/
+__pycache__/
+.env
+.env.*
+*.q3fp
+*.q3fv
+studio-data/
+studio.ini
+*.user

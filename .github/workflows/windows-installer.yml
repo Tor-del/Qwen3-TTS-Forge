@@ -1,0 +1,86 @@
+name: Windows installer
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+      - name: Install Inno Setup 7.1.1
+        shell: pwsh
+        run: |
+          $setup = Join-Path $env:RUNNER_TEMP 'innosetup-7.1.1-x64.exe'
+          $compiler = Join-Path $env:RUNNER_TEMP 'Inno Setup 7'
+          Invoke-WebRequest -Uri 'https://github.com/jrsoftware/issrc/releases/download/is-7_1_1/innosetup-7.1.1-x64.exe' -OutFile $setup
+          $expected = '8a5a6711c3766a6e5fb74f280ba0e3551e719ce94538d901fdbd1f8f9920b3f0'
+          if ((Get-FileHash -LiteralPath $setup).Hash -ne $expected) {
+            throw 'Inno Setup checksum mismatch.'
+          }
+          $install = Start-Process -FilePath $setup -Wait -PassThru -WindowStyle Hidden -ArgumentList @(
+            '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', ('/DIR="' + $compiler + '"')
+          )
+          if ($install.ExitCode -ne 0 -or !(Test-Path -LiteralPath (Join-Path $compiler 'ISCC.exe'))) {
+            throw "Inno Setup installation failed with exit code $($install.ExitCode)."
+          }
+          $compiler | Out-File -LiteralPath $env:GITHUB_PATH -Encoding utf8 -Append
+      - name: Build installer and checksum
+        shell: pwsh
+        run: |
+          ./Build-Installer.ps1
+          $setup = Get-Item -LiteralPath 'dist/Qwen3TtsForge-Setup-x64.exe'
+          $appVersion = ([xml](Get-Content -Raw 'Studio/Studio.csproj')).Project.PropertyGroup.Version
+          if ($setup.VersionInfo.ProductVersion -ne $appVersion) {
+            throw "Installer version $($setup.VersionInfo.ProductVersion) does not match app version $appVersion."
+          }
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -cne "v$appVersion") {
+            throw "Release tag must be v$appVersion."
+          }
+          $hash = (Get-FileHash -LiteralPath $setup.FullName).Hash.ToLowerInvariant()
+          "$hash  $($setup.Name)" | Set-Content -LiteralPath ($setup.FullName + '.sha256') -Encoding ascii
+      - name: Upload Windows installer
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Qwen3TtsForge-windows-x64
+          path: |
+            dist/Qwen3TtsForge-Setup-x64.exe
+            dist/Qwen3TtsForge-Setup-x64.exe.sha256
+          if-no-files-found: error
+
+  publish:
+    if: github.event_name == 'push' && github.ref_type == 'tag' && github.repository == 'Tor-del/Qwen3-TTS-Forge'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download the built installer
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: Qwen3TtsForge-windows-x64
+          path: release
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          cd release
+          sha256sum --check Qwen3TtsForge-Setup-x64.exe.sha256
+          gh release create "$GITHUB_REF_NAME" Qwen3TtsForge-Setup-x64.exe Qwen3TtsForge-Setup-x64.exe.sha256 \
+            --verify-tag --title "Qwen3 TTS Forge $GITHUB_REF_NAME" --generate-notes

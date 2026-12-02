@@ -1,0 +1,13 @@
+{
+  "Id": "2a527a52-b3ba-5cbe-ac2f-e36ce6846f52",
+  "Name": "Alex · EN",
+  "Transcript": "Take a moment to check the map before you leave. The trail is easy to follow, and the best view is just past the wooden bridge.",
+  "Extension": ".wav",
+  "Description": "A younger adult native British English man with an even mid-range voice. Friendly, quietly enthusiastic conversational guide with clear articulation.",
+  "ApiAvailable": true,
+  "Synthesis": {
+    "Language": "English",
+    "Compact": false,
+    "Speed": 1.03
+  }
+}

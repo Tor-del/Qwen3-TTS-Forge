@@ -1,0 +1,875 @@
+<Window
+    x:Class="QwenTtsStudio.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="Qwen3 TTS Forge">
+    <Grid x:Name="WindowRoot" Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
+      <Grid.Resources>
+        <SolidColorBrush x:Key="SegmentBoundaryBrush" Color="{ThemeResource SystemAccentColor}" />
+        <Style x:Key="HistoryCardStyle" TargetType="Border">
+            <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}" />
+            <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="12" />
+            <Setter Property="Padding" Value="14,12" />
+        </Style>
+        <Style x:Key="RecordingTileStyle" TargetType="Border">
+            <Setter Property="Background" Value="{ThemeResource AccentFillColorSecondaryBrush}" />
+            <Setter Property="CornerRadius" Value="10" />
+        </Style>
+        <Style x:Key="RecordingTileIconStyle" TargetType="FontIcon">
+            <Setter Property="Foreground" Value="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
+        </Style>
+        <Style x:Key="RecordingMetadataStyle" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+            <Setter Property="FontSize" Value="12" />
+        </Style>
+        <Style x:Key="RecordingActionStyle" TargetType="Button" BasedOn="{StaticResource SubtleButtonStyle}">
+            <Setter Property="Width" Value="34" />
+            <Setter Property="Height" Value="34" />
+            <Setter Property="Padding" Value="0" />
+        </Style>
+        <Style x:Key="CurrentStudioVoiceStyle" TargetType="Button" BasedOn="{StaticResource AccentButtonStyle}" />
+        <Style x:Key="ChapterNavigationButtonStyle" TargetType="Button" BasedOn="{StaticResource SubtleButtonStyle}">
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Left" />
+        </Style>
+        <Style x:Key="DestructivePrimaryButtonStyle" TargetType="Button" BasedOn="{StaticResource AccentButtonStyle}">
+            <Setter Property="Background" Value="#FFC42B1C" />
+            <Setter Property="Foreground" Value="White" />
+        </Style>
+        <Style x:Key="RecordingTitleStyle" TargetType="TextBox">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="MinHeight" Value="28" />
+            <Setter Property="Padding" Value="0,2,4,0" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+        <Style x:Key="ApiPanelStyle" TargetType="Border">
+            <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}" />
+            <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="12" />
+            <Setter Property="Padding" Value="20" />
+            <Setter Property="VerticalAlignment" Value="Top" />
+        </Style>
+      </Grid.Resources>
+      <Grid x:Name="Workspace" Visibility="Collapsed">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <Grid Padding="28,20,28,12" ColumnSpacing="16">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel Spacing="4">
+                <TextBlock Text="Qwen3 TTS Forge" Style="{StaticResource TitleTextBlockStyle}" />
+                <TextBlock Text="Qwen3-TTS · 12 Hz" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+            </StackPanel>
+            <TextBlock x:Name="ServerStatus" Grid.Column="1" VerticalAlignment="Center"
+                       Text="{StaticResource StartingEngine}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+        </Grid>
+
+        <Pivot x:Name="Navigation" Grid.Row="1" Margin="16,0" SelectionChanged="Navigate">
+            <PivotItem x:Name="StudioTab" Header="{StaticResource TabStudio}">
+                <Grid Padding="12,8,12,10" ColumnSpacing="16">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="320" />
+                    </Grid.ColumnDefinitions>
+                    <Grid Padding="18" RowSpacing="12" CornerRadius="8" BorderThickness="1"
+                          BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                          Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <Grid ColumnSpacing="8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBox x:Name="ProjectTitle" Style="{StaticResource RecordingTitleStyle}" MaxLength="96"
+                                     AutomationProperties.Name="{StaticResource ProjectName}" KeyDown="ProjectTitleKey" LostFocus="ProjectTitleLostFocus" />
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
+                                <Button x:Name="NewProjectButton" Content="&#xE7C3;" FontFamily="Segoe Fluent Icons" Style="{StaticResource SubtleButtonStyle}"
+                                        ToolTipService.ToolTip="{StaticResource NewProject}" AutomationProperties.Name="{StaticResource NewProject}" Click="NewProject" />
+                                <Button x:Name="OpenProjectButton" Content="&#xE838;" FontFamily="Segoe Fluent Icons" Style="{StaticResource SubtleButtonStyle}"
+                                        ToolTipService.ToolTip="{StaticResource OpenProject}" AutomationProperties.Name="{StaticResource OpenProject}" Click="OpenProject" />
+                                <Button x:Name="SaveProjectButton" Content="&#xE74E;" FontFamily="Segoe Fluent Icons" Style="{StaticResource SubtleButtonStyle}"
+                                        ToolTipService.ToolTip="{StaticResource SaveProject}" AutomationProperties.Name="{StaticResource SaveProject}" Click="SaveProject" />
+                                <Button x:Name="ProjectOptionsButton" Content="&#xE713;" FontFamily="Segoe Fluent Icons" Style="{StaticResource SubtleButtonStyle}"
+                                        ToolTipService.ToolTip="{StaticResource ProjectOptions}" AutomationProperties.Name="{StaticResource ProjectOptions}">
+                                    <Button.Flyout>
+                                        <MenuFlyout>
+                                            <MenuFlyoutItem Text="{StaticResource NewProject}" Click="NewProject"><MenuFlyoutItem.Icon><SymbolIcon Symbol="Page" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
+                                            <MenuFlyoutItem Text="{StaticResource OpenProject}" Click="OpenProject"><MenuFlyoutItem.Icon><SymbolIcon Symbol="OpenFile" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
+                                            <MenuFlyoutItem Text="{StaticResource SaveProject}" Click="SaveProject"><MenuFlyoutItem.Icon><SymbolIcon Symbol="Save" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
+                                            <MenuFlyoutItem Text="{StaticResource SaveProjectAs}" Click="SaveProjectAs"><MenuFlyoutItem.Icon><SymbolIcon Symbol="SaveLocal" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
+                                            <MenuFlyoutItem Text="{StaticResource OpenProjectFolder}" Click="OpenProjectFolder"><MenuFlyoutItem.Icon><SymbolIcon Symbol="Folder" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
+                                            <MenuFlyoutItem x:Name="ImportProjectTextItem" Text="{StaticResource ImportProjectText}" Click="ImportText">
+                                                <MenuFlyoutItem.Icon><SymbolIcon Symbol="Import" /></MenuFlyoutItem.Icon>
+                                            </MenuFlyoutItem>
+                                            <MenuFlyoutSeparator />
+                                            <ToggleMenuFlyoutItem x:Name="IncludeProjectVoices" Text="{StaticResource IncludeProjectVoices}"
+                                                                  ToolTipService.ToolTip="{StaticResource IncludeProjectVoicesHint}" />
+                                            <ToggleMenuFlyoutItem x:Name="LongSectionWarningsOption" Text="{StaticResource LongSectionWarningsOption}" IsChecked="True" />
+                                        </MenuFlyout>
+                                    </Button.Flyout>
+                                </Button>
+                            </StackPanel>
+                        </Grid>
+                        <Grid Grid.Row="1" RowSpacing="6" KeyboardAcceleratorPlacementMode="Hidden">
+                        <Grid.KeyboardAccelerators>
+                            <KeyboardAccelerator Key="F" Modifiers="Control" Invoked="OpenTextSearchAccelerator" />
+                            <KeyboardAccelerator Key="H" Modifiers="Control" Invoked="OpenTextSearchAccelerator" />
+                        </Grid.KeyboardAccelerators>
+                        <Grid.RowDefinitions><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                        <StackPanel x:Name="ProjectTextSearchPanel" Grid.Row="1" Visibility="Collapsed" Spacing="6">
+                            <Grid ColumnSpacing="5">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                <TextBox x:Name="ProjectFindText" PlaceholderText="{StaticResource FindText}" AutomationProperties.Name="{StaticResource FindText}"
+                                         TextChanged="ProjectFindChanged" KeyDown="ProjectFindKey" />
+                                <Button x:Name="ProjectFindPrevious" Grid.Column="1" Content="&#xE70E;" FontFamily="Segoe Fluent Icons" Tag="previous"
+                                        Style="{StaticResource RecordingActionStyle}" AutomationProperties.Name="{StaticResource FindPrevious}" ToolTipService.ToolTip="{StaticResource FindPrevious}" Click="FindProjectText" />
+                                <Button x:Name="ProjectFindNext" Grid.Column="2" Content="&#xE70D;" FontFamily="Segoe Fluent Icons" Tag="next"
+                                        Style="{StaticResource RecordingActionStyle}" AutomationProperties.Name="{StaticResource FindNext}" ToolTipService.ToolTip="{StaticResource FindNext}" Click="FindProjectText" />
+                                <Button Grid.Column="3" Content="&#xE711;" FontFamily="Segoe Fluent Icons" Style="{StaticResource RecordingActionStyle}"
+                                        AutomationProperties.Name="{StaticResource CloseDialog}" ToolTipService.ToolTip="{StaticResource CloseDialog}" Click="CloseTextSearch" />
+                            </Grid>
+                            <Grid ColumnSpacing="5">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                <TextBox x:Name="ProjectReplacement" PlaceholderText="{StaticResource ReplaceWith}" AutomationProperties.Name="{StaticResource ReplaceWith}" KeyDown="ProjectFindKey" />
+                                <Button x:Name="ProjectReplaceOne" Grid.Column="1" Content="{StaticResource ReplaceText}" Click="ReplaceProjectMatch" />
+                                <Button x:Name="ProjectReplaceAll" Grid.Column="2" Content="{StaticResource ReplaceAllText}" Click="ReplaceAllProjectMatches" />
+                            </Grid>
+                            <TextBlock x:Name="ProjectFindStatus" Visibility="Collapsed" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        </StackPanel>
+                        <SplitView x:Name="ChapterNavigation" DisplayMode="Overlay" PanePlacement="Left" OpenPaneLength="276"
+                                   PaneBackground="{ThemeResource SolidBackgroundFillColorSecondaryBrush}">
+                          <SplitView.Pane>
+                            <Grid Padding="12" RowSpacing="8">
+                                <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+                                <Grid ColumnSpacing="8">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                    <TextBlock Text="{StaticResource ProjectChapters}" Style="{StaticResource BodyStrongTextBlockStyle}" VerticalAlignment="Center" />
+                                    <Button Grid.Column="1" Content="&#xE711;" FontFamily="Segoe Fluent Icons" Style="{StaticResource RecordingActionStyle}"
+                                            AutomationProperties.Name="{StaticResource CloseDialog}" Click="CloseChapters" />
+                                </Grid>
+                                <ListView x:Name="ProjectChapterList" Grid.Row="1" SelectionMode="None"
+                                          AutomationProperties.Name="{StaticResource ProjectChapters}">
+                                    <ListView.ItemContainerStyle>
+                                        <Style TargetType="ListViewItem">
+                                            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                            <Setter Property="Padding" Value="0" />
+                                            <Setter Property="IsTabStop" Value="False" />
+                                        </Style>
+                                    </ListView.ItemContainerStyle>
+                                </ListView>
+                            </Grid>
+                          </SplitView.Pane>
+                          <Grid x:Name="ProjectEditorSurface">
+                        <RichEditBox x:Name="SpeechText" AcceptsReturn="True" TextWrapping="Wrap"
+                                     ClipboardCopyFormat="PlainText" AllowDrop="False" Paste="PasteProjectText"
+                                     SelectionFlyout="{x:Null}" KeyboardAcceleratorPlacementMode="Hidden" GotFocus="ProjectEditorFocused"
+                                     Loaded="InitializeBoundaryLayer" SizeChanged="QueueBoundaryLayout"
+                                     ScrollViewer.VerticalScrollBarVisibility="Auto" TextChanged="TextChanged"
+                                     SelectionChanged="ProjectSelectionChanged" SelectionHighlightColorWhenNotFocused="#718CC4"
+                                     AutomationProperties.Name="{StaticResource SpeechText}" PlaceholderText="{StaticResource TextPlaceholder}">
+                            <RichEditBox.ContextFlyout>
+                                <MenuFlyout Opening="OpenEditorContextMenu">
+                                    <MenuFlyoutItem x:Name="EditorCutItem" Text="{StaticResource EditorCut}" Tag="cut" Click="ExecuteEditorCommand" KeyboardAcceleratorTextOverride="Ctrl+X" />
+                                    <MenuFlyoutItem x:Name="EditorCopyItem" Text="{StaticResource EditorCopy}" Tag="copy" Click="ExecuteEditorCommand" KeyboardAcceleratorTextOverride="Ctrl+C" />
+                                    <MenuFlyoutItem x:Name="EditorPasteItem" Text="{StaticResource EditorPaste}" Tag="paste" Click="ExecuteEditorCommand" KeyboardAcceleratorTextOverride="Ctrl+V" />
+                                    <MenuFlyoutItem x:Name="EditorDeleteItem" Text="{StaticResource DeleteRecording}" Tag="delete" Click="ExecuteEditorCommand" />
+                                    <MenuFlyoutItem x:Name="EditorSelectAllItem" Text="{StaticResource EditorSelectAll}" Tag="selectAll" Click="ExecuteEditorCommand" KeyboardAcceleratorTextOverride="Ctrl+A" />
+                                    <MenuFlyoutSeparator />
+                                    <MenuFlyoutSubItem x:Name="EditorVoiceMenu" Text="{StaticResource EditorChooseVoice}" />
+                                    <MenuFlyoutItem x:Name="EditorMergeItem" Text="{StaticResource EditorMergeSegments}" Click="MergeEditorSegments" />
+                                    <MenuFlyoutItem x:Name="EditorSplitItem" Text="{StaticResource EditorSplitSegment}" Click="SplitEditorSegment" />
+                                    <MenuFlyoutItem x:Name="EditorRecalculateSelectionItem" Text="{StaticResource RecalculateSelectedSegments}"
+                                                    Click="RecalculateSelectedSegments" Visibility="Collapsed" />
+                                    <MenuFlyoutSubItem x:Name="EditorMoveBoundaryMenu" Text="{StaticResource EditorMoveBoundary}">
+                                        <MenuFlyoutItem x:Name="EditorMovePreviousBoundary" Text="{StaticResource EditorMovePreviousBoundary}" Click="MoveEditorBoundary" />
+                                        <MenuFlyoutItem x:Name="EditorMoveNextBoundary" Text="{StaticResource EditorMoveNextBoundary}" Click="MoveEditorBoundary" />
+                                    </MenuFlyoutSubItem>
+                                </MenuFlyout>
+                            </RichEditBox.ContextFlyout>
+                        </RichEditBox>
+                        <Canvas x:Name="ProjectBoundaryLayer" />
+                          </Grid>
+                        </SplitView>
+                        </Grid>
+                        <Grid Grid.Row="2" ColumnSpacing="8">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <TextBlock x:Name="TextCount" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                <Button x:Name="LongSectionWarning" Style="{StaticResource SubtleButtonStyle}" Padding="6,3"
+                                        Visibility="Collapsed" Click="SelectLongSection">
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <FontIcon Glyph="&#xE7BA;" FontSize="13" Foreground="{ThemeResource SystemFillColorCautionBrush}" />
+                                        <TextBlock x:Name="LongSectionWarningCount" />
+                                    </StackPanel>
+                                </Button>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2">
+                                <Button x:Name="ToggleTextSearchButton" Content="&#xE721;" FontFamily="Segoe Fluent Icons" Style="{StaticResource RecordingActionStyle}"
+                                        KeyboardAcceleratorPlacementMode="Hidden" AutomationProperties.Name="{StaticResource FindText}" Click="ToggleTextSearch" />
+                                <Button x:Name="ChaptersButton" Style="{StaticResource RecordingActionStyle}" Visibility="Collapsed"
+                                        AutomationProperties.Name="{StaticResource ProjectChapters}" ToolTipService.ToolTip="{StaticResource ProjectChapters}"
+                                        Click="ToggleChapters"><SymbolIcon Symbol="List" /></Button>
+                                <Button x:Name="MergeSegmentsButton" Style="{StaticResource RecordingActionStyle}"
+                                        ToolTipService.ToolTip="{StaticResource EditorMergeSegments}" AutomationProperties.Name="{StaticResource EditorMergeSegments}"
+                                        Click="MergeEditorSegments" IsEnabled="False">
+                                    <Path Width="18" Height="18" StrokeThickness="1.25" StrokeLineJoin="Round"
+                                          Stroke="{Binding Foreground, ElementName=MergeSegmentsButton}"
+                                          Data="M2,4 L7,4 M5,2 L7,4 L5,6 M16,4 L11,4 M13,2 L11,4 L13,6 M2,9 L16,9 L16,14 L2,14 Z" />
+                                </Button>
+                                <Button x:Name="SplitSegmentButton" Style="{StaticResource RecordingActionStyle}"
+                                        ToolTipService.ToolTip="{StaticResource EditorSplitSegment}" AutomationProperties.Name="{StaticResource EditorSplitSegment}"
+                                        Click="SplitEditorSegment" IsEnabled="False">
+                                    <Path Width="18" Height="18" StrokeThickness="1.25" StrokeLineJoin="Round"
+                                          Stroke="{Binding Foreground, ElementName=SplitSegmentButton}"
+                                          Data="M2,6 L6,6 L6,12 L2,12 Z M12,6 L16,6 L16,12 L12,12 Z M9,2 L9,16" />
+                                </Button>
+                                <Button x:Name="InsertStressMarkButton" Style="{StaticResource SubtleButtonStyle}"
+                                        ToolTipService.ToolTip="{StaticResource InsertStressMarkHint}" AutomationProperties.Name="{StaticResource InsertStressMark}"
+                                        Click="InsertStressMark" IsEnabled="False">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <TextBlock Text="&#x25CC;&#x0301;" /><TextBlock Text="{StaticResource InsertStressMark}" />
+                                    </StackPanel>
+                                </Button>
+                                <Button x:Name="EditorZoomOut" Content="&#xE71F;" FontFamily="Segoe Fluent Icons" Style="{StaticResource RecordingActionStyle}"
+                                        ToolTipService.ToolTip="{StaticResource EditorZoomOut}" AutomationProperties.Name="{StaticResource EditorZoomOut}" Click="ChangeEditorZoom" Tag="-1" />
+                                <Button x:Name="EditorZoomReset" Content="100%" Style="{StaticResource SubtleButtonStyle}"
+                                        ToolTipService.ToolTip="{StaticResource EditorZoomReset}" AutomationProperties.Name="{StaticResource EditorZoomReset}" Click="ChangeEditorZoom" Tag="0" />
+                                <Button x:Name="EditorZoomIn" Content="&#xE710;" FontFamily="Segoe Fluent Icons" Style="{StaticResource RecordingActionStyle}"
+                                        ToolTipService.ToolTip="{StaticResource EditorZoomIn}" AutomationProperties.Name="{StaticResource EditorZoomIn}" Click="ChangeEditorZoom" Tag="1" />
+                            </StackPanel>
+                        </Grid>
+                    </Grid>
+
+                    <Grid x:Name="StudioVoicePanel" Grid.Column="1" Padding="18" RowSpacing="12" CornerRadius="8" BorderThickness="1"
+                          BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
+                        <Grid.Resources>
+                            <SolidColorBrush x:Key="StudioVoiceDropBrush" Color="{ThemeResource SystemAccentColor}" />
+                        </Grid.Resources>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+                            <TextBlock Text="{StaticResource TabVoices}" Style="{StaticResource SubtitleTextBlockStyle}" />
+                            <Grid Grid.Row="1" ColumnSpacing="8">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                <TextBlock x:Name="VoiceSettingsScope" Text="{StaticResource ProjectNoVoiceScope}" VerticalAlignment="Center"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                                <Button x:Name="ClearVoiceButton" Grid.Column="1" Content="{StaticResource ClearVoice}" Click="ClearSelectedVoice"
+                                        Style="{StaticResource SubtleButtonStyle}" Visibility="Collapsed" />
+                            </Grid>
+                            <TextBox x:Name="StudioVoiceSearch" Grid.Row="2" PlaceholderText="{StaticResource StudioVoiceSearch}"
+                                     AutomationProperties.Name="{StaticResource StudioVoiceSearch}" TextChanged="StudioVoiceSearchChanged" />
+                            <Border x:Name="StudioFavoriteDropZone" Grid.Row="3" Padding="8,6" MinHeight="42" CornerRadius="6"
+                                    Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}" BorderThickness="1"
+                                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" AutomationProperties.Name="{StaticResource StudioFavorites}">
+                            <StackPanel Spacing="6">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <FontIcon Glyph="&#xE734;" FontSize="13" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    <TextBlock Text="{StaticResource StudioFavorites}" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                </StackPanel>
+                                <ListView x:Name="StudioFavoriteVoices" MaxHeight="110" SelectionMode="None"
+                                          AutomationProperties.Name="{StaticResource StudioFavorites}" ScrollViewer.VerticalScrollBarVisibility="Auto">
+                                    <ListView.ItemContainerStyle>
+                                        <Style TargetType="ListViewItem">
+                                            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                            <Setter Property="MinHeight" Value="38" />
+                                            <Setter Property="Padding" Value="0,1" />
+                                        </Style>
+                                    </ListView.ItemContainerStyle>
+                                </ListView>
+                            </StackPanel>
+                            </Border>
+                            <Border x:Name="StudioRegularDropZone" Grid.Row="4" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" CornerRadius="6">
+                            <ListView x:Name="StudioVoicesList" SelectionMode="None"
+                                      AutomationProperties.Name="{StaticResource TabVoices}"
+                                      ScrollViewer.VerticalScrollBarVisibility="Auto">
+                                <ListView.ItemContainerStyle>
+                                    <Style TargetType="ListViewItem">
+                                        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                        <Setter Property="MinHeight" Value="38" />
+                                        <Setter Property="Padding" Value="0,1" />
+                                    </Style>
+                                </ListView.ItemContainerStyle>
+                            </ListView>
+                            </Border>
+                            <TextBlock x:Name="StudioVoiceHint" Grid.Row="4" Text="{StaticResource StudioVoiceHint}" TextWrapping="Wrap"
+                                       IsHitTestVisible="False"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" Visibility="Collapsed" />
+                    </Grid>
+                </Grid>
+            </PivotItem>
+
+            <PivotItem x:Name="VoicesTab" Header="{StaticResource TabVoices}">
+              <ContentControl x:Name="VoicePage" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
+                              Loaded="LoadVoicePage">
+                <Grid Padding="12,8,12,10" ColumnSpacing="16">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="300" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Grid Padding="18" RowSpacing="12" CornerRadius="8" BorderThickness="1"
+                          BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                          Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <TextBlock Text="{StaticResource SavedVoices}" Style="{StaticResource SubtitleTextBlockStyle}" />
+                        <ListView x:Name="SavedVoicesList" Grid.Row="1" SelectionChanged="SavedVoiceChanged"
+                                  AutomationProperties.Name="{StaticResource SavedVoices}" />
+                        <TextBlock x:Name="LibraryEmpty" Grid.Row="1" Text="{StaticResource LibraryEmpty}" TextWrapping="Wrap"
+                                   IsHitTestVisible="False" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <StackPanel Grid.Row="2" Spacing="12">
+                            <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+                            <Grid ColumnSpacing="8">
+                              <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                            <Button x:Name="NewVoiceButton" HorizontalAlignment="Stretch" Click="NewVoice" AutomationProperties.Name="{StaticResource NewVoice}">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <FontIcon Glyph="&#xE710;" FontSize="14" />
+                                    <TextBlock Text="{StaticResource NewVoice}" />
+                                </StackPanel>
+                            </Button>
+                              <Button x:Name="ImportVoiceArchiveButton" Grid.Column="1" Click="ImportVoiceArchive" Content="{StaticResource ImportArchive}" />
+                            </Grid>
+                        </StackPanel>
+                    </Grid>
+                    <Grid Grid.Column="1" Padding="18" RowSpacing="12" CornerRadius="8" BorderThickness="1"
+                                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
+                        <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                        <ScrollView x:Name="VoiceEditorScroll" VerticalScrollBarVisibility="Auto">
+                         <StackPanel Spacing="12">
+                            <TextBox x:Name="VoiceName" Header="{StaticResource VoiceName}" MaxLength="80" TextChanged="VoiceNameEdited" />
+                            <ComboBox x:Name="VoiceSource" Header="{StaticResource VoiceSource}" SelectionChanged="VoiceSourceChanged"
+                                      HorizontalAlignment="Stretch">
+                                <ComboBoxItem Content="{StaticResource ImportVoice}" />
+                                <ComboBoxItem Content="{StaticResource DesignVoice}" />
+                                <ComboBoxItem Content="{StaticResource CreateFromPreset}" />
+                            </ComboBox>
+                            <StackPanel x:Name="VoiceDesignSettings" Spacing="12" Visibility="Collapsed">
+                                <ComboBox x:Name="PresetVoice" Header="{StaticResource Voice}" HorizontalAlignment="Stretch" Visibility="Collapsed"
+                                          SelectionChanged="VoicePreviewParametersChanged" />
+                                <TextBox x:Name="VoiceDescription" Header="{StaticResource DesignDescription}" PlaceholderText="{StaticResource DesignExample}"
+                                         AcceptsReturn="True" TextWrapping="Wrap" Height="98" MaxLength="4000" TextChanged="VoicePreviewParametersChanged" />
+                            </StackPanel>
+                            <StackPanel Spacing="8">
+                                <TextBlock Text="{StaticResource VoiceSynthesisSettings}" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                <Grid ColumnSpacing="12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <ComboBox x:Name="VoiceSynthesisLanguage" Header="{StaticResource TextLanguage}" HorizontalAlignment="Stretch"
+                                              SelectionChanged="VoiceSynthesisChanged" />
+                                    <ComboBox x:Name="VoiceSynthesisModel" Grid.Column="1" Header="{StaticResource ModelVariant}" HorizontalAlignment="Stretch"
+                                              SelectionChanged="ChangeVoiceModel">
+                                        <ComboBoxItem Content="1.7B" /><ComboBoxItem Content="0.6B" />
+                                        <ComboBoxItem Content="{StaticResource RussianStressModel}" />
+                                    </ComboBox>
+                                    <Grid Grid.Column="2">
+                                        <Slider x:Name="VoiceSynthesisSpeed" Header="{StaticResource SpeechSpeed}" Minimum="0.5" Maximum="2"
+                                                Value="1" StepFrequency="0.05" ValueChanged="VoiceSynthesisSpeedChanged" />
+                                        <TextBlock x:Name="VoiceSynthesisSpeedValue" HorizontalAlignment="Right" VerticalAlignment="Top"
+                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" IsHitTestVisible="False" />
+                                    </Grid>
+                                </Grid>
+                            </StackPanel>
+                            <Border x:Name="VoicePreviewCard" Style="{StaticResource HistoryCardStyle}">
+                                <StackPanel Spacing="10">
+                                    <TextBlock x:Name="VoicePreviewTitle" Text="{StaticResource AudioPreview}" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                    <ComboBox x:Name="VoiceLanguage" Header="{StaticResource VoicePreviewLanguage}" HorizontalAlignment="Stretch"
+                                              SelectionChanged="VoicePreviewLanguageChanged" />
+                                    <TextBox x:Name="VoicePreviewText" Header="{StaticResource VoicePreviewText}"
+                                             TextWrapping="Wrap" AcceptsReturn="True" MaxLength="280" MinHeight="58"
+                                             TextChanged="VoicePreviewParametersChanged" />
+                                    <Grid ColumnSpacing="12">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel x:Name="VoiceImport" Orientation="Horizontal" Spacing="4">
+                                            <Button x:Name="ChooseVoiceSampleButton" Style="{StaticResource RecordingActionStyle}" Click="ChooseVoiceSample"
+                                                    AutomationProperties.Name="{StaticResource ChooseSample}" ToolTipService.ToolTip="{StaticResource ChooseSample}">
+                                                <FontIcon Glyph="&#xE838;" FontSize="15" />
+                                            </Button>
+                                            <Button x:Name="RecordVoiceButton" Style="{StaticResource RecordingActionStyle}" Click="ToggleMicrophone"
+                                                    AutomationProperties.Name="{StaticResource RecordVoice}" ToolTipService.ToolTip="{StaticResource RecordVoice}">
+                                                <FontIcon x:Name="VoiceRecordIcon" Glyph="&#xE720;" FontSize="15" />
+                                            </Button>
+                                            <Border Width="1" Height="18" Margin="4,0,0,0" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
+                                            <Button x:Name="VoicePlayButton" Style="{StaticResource RecordingActionStyle}" Click="PlayVoicePreview"
+                                                    AutomationProperties.Name="{StaticResource PlayRecording}" ToolTipService.ToolTip="{StaticResource PlayRecording}">
+                                                <FontIcon x:Name="VoicePlayIcon" Glyph="&#xE768;" FontSize="15" />
+                                            </Button>
+                                            <Button x:Name="VoiceStopButton" Style="{StaticResource RecordingActionStyle}" Click="StopVoicePlayback" IsEnabled="False"
+                                                    AutomationProperties.Name="{StaticResource StopRecording}" ToolTipService.ToolTip="{StaticResource StopRecording}">
+                                                <FontIcon Glyph="&#xE71A;" FontSize="15" />
+                                            </Button>
+                                        </StackPanel>
+                                        <Slider x:Name="VoiceSeek" Grid.Column="2" VerticalAlignment="Center" IsEnabled="False"
+                                                StepFrequency="0.1" ValueChanged="SeekVoicePreview" AutomationProperties.Name="{StaticResource SeekRecording}" />
+                                        <TextBlock x:Name="VoicePosition" Grid.Column="3" Text="00:00 / –" VerticalAlignment="Center"
+                                                   Style="{StaticResource RecordingMetadataStyle}" />
+                                    </Grid>
+                                    <Grid x:Name="VoiceSampleActions" ColumnSpacing="8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock x:Name="VoiceSampleName" Text="{StaticResource SampleLength}" TextWrapping="Wrap" VerticalAlignment="Center"
+                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                        <Button x:Name="VoiceRecordingExample" Grid.Column="1" Click="OpenVoiceRecordingExample"
+                                                Style="{StaticResource SubtleButtonStyle}" AutomationProperties.Name="{StaticResource VoiceReadExample}">
+                                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                                <FontIcon Glyph="&#xE897;" FontSize="15" />
+                                                <TextBlock Text="{StaticResource VoiceReadExample}" />
+                                            </StackPanel>
+                                        </Button>
+                                    </Grid>
+                                    <TextBox x:Name="VoiceTranscript" Header="{StaticResource Transcript}"
+                                             PlaceholderText="{StaticResource TranscriptPlaceholder}" AcceptsReturn="True" TextWrapping="Wrap"
+                                             MinHeight="64" MaxHeight="152" MaxLength="12000" />
+                                </StackPanel>
+                            </Border>
+                            <CheckBox x:Name="VoiceApiAvailable" Content="{StaticResource VoiceApiAvailable}" IsChecked="True" Click="ChangeVoiceApiAvailability" />
+                            <TextBox x:Name="VoiceApiIdentifier" Header="{StaticResource VoiceApiIdentifier}" IsReadOnly="True" Visibility="Collapsed" />
+
+                         </StackPanel>
+                        </ScrollView>
+                        <StackPanel Grid.Row="1" Spacing="12">
+                            <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button x:Name="SaveVoiceButton" Content="{StaticResource SaveVoice}" Click="SaveVoice"
+                                        Style="{StaticResource AccentButtonStyle}" />
+                                <Button x:Name="VoiceEngineButton" Content="{StaticResource OpenEngine}" Click="OpenVoiceEngine" Visibility="Collapsed" />
+                                <Button x:Name="UseSavedVoiceButton" Content="{StaticResource UseInStudio}" Click="UseSavedVoice" Visibility="Collapsed" />
+                                <Button x:Name="ExportVoiceArchiveButton" Content="{StaticResource ExportArchive}" Click="ExportVoiceArchive" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Grid>
+                </Grid>
+              </ContentControl>
+            </PivotItem>
+
+            <PivotItem x:Name="HistoryTab" Header="{StaticResource TabHistory}">
+                <Grid Padding="12,12,12,10" RowSpacing="14">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <TextBlock x:Name="HistoryTitle" Style="{StaticResource SubtitleTextBlockStyle}" />
+                    <StackPanel x:Name="HistoryToolbar" Grid.Row="1" Orientation="Horizontal" Spacing="8" Visibility="Collapsed">
+                        <Button x:Name="SelectAllHistoryButton" Content="{StaticResource SelectAllRecordings}" Click="SelectAllHistory" />
+                        <Button x:Name="ClearHistorySelectionButton" Content="{StaticResource ClearRecordingSelection}" Click="ClearHistorySelection" />
+                        <Button x:Name="DeleteSelectedHistoryButton" Content="{StaticResource DeleteSelectedRecordings}" Click="DeleteSelectedHistory" />
+                    </StackPanel>
+                    <ListView x:Name="HistoryList" Grid.Row="2" SelectionMode="None" IsItemClickEnabled="False"
+                              AutomationProperties.Name="{StaticResource History}" ScrollViewer.VerticalScrollBarVisibility="Auto">
+                        <ListView.ItemContainerStyle>
+                            <Style TargetType="ListViewItem">
+                                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                <Setter Property="Padding" Value="0,0,8,10" />
+                            </Style>
+                        </ListView.ItemContainerStyle>
+                    </ListView>
+                    <TextBlock x:Name="HistoryEmpty" Grid.Row="2" Text="{StaticResource HistoryEmpty}" TextWrapping="Wrap"
+                               IsHitTestVisible="False" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                </Grid>
+            </PivotItem>
+
+            <PivotItem x:Name="ApiTab" Header="{StaticResource TabApi}">
+                <ScrollView VerticalScrollBarVisibility="Auto">
+                    <StackPanel Margin="12,12,12,20" Spacing="18" MaxWidth="960">
+                        <StackPanel Spacing="4">
+                            <TextBlock Text="{StaticResource ApiTitle}" Style="{StaticResource SubtitleTextBlockStyle}" />
+                            <TextBlock Text="{StaticResource ApiDescription}" TextWrapping="Wrap"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        </StackPanel>
+                        <Grid ColumnSpacing="16" RowSpacing="14" SizeChanged="ArrangeSettingsPanels">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="1*" />
+                                <ColumnDefinition Width="1.15*" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <Border x:Name="ApiSettingsCard" Grid.ColumnSpan="2" Style="{StaticResource ApiPanelStyle}">
+                                <StackPanel Spacing="12">
+                                    <TextBlock Text="{StaticResource ApiServerSettings}" Style="{StaticResource SubtitleTextBlockStyle}" />
+                                    <StackPanel Spacing="3">
+                                        <CheckBox x:Name="ApiEnabled" Content="{StaticResource EnableApi}" Click="ChangeApi" IsEnabled="False" />
+                                        <TextBlock x:Name="ApiStatus" Text="{StaticResource ApiOff}" TextWrapping="Wrap"
+                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    </StackPanel>
+                                    <ComboBox x:Name="ApiScope" Header="{StaticResource ApiScope}" HorizontalAlignment="Stretch" SelectionChanged="ApiScopeChanged">
+                                        <ComboBoxItem Content="{StaticResource ApiThisComputer}" />
+                                        <ComboBoxItem Content="{StaticResource ApiNetwork}" />
+                                    </ComboBox>
+                                    <TextBlock x:Name="ApiNetworkHint" Text="{StaticResource ApiNetworkHint}" TextWrapping="Wrap"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" Visibility="Collapsed" />
+                                    <StackPanel Spacing="0">
+                                        <CheckBox x:Name="ApiPcmStreaming" Content="{StaticResource ApiPcmStreaming}" />
+                                        <TextBlock Text="{StaticResource ApiPcmStreamingHint}" TextWrapping="Wrap"
+                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    </StackPanel>
+                                    <Grid ColumnSpacing="4">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <PasswordBox x:Name="ApiKeyInput" Header="{StaticResource ApiKeyLabel}" MaxLength="256"
+                                                     PlaceholderText="{StaticResource ApiAutoKey}" />
+                                        <Button x:Name="GenerateApiKeyButton" Grid.Column="1" VerticalAlignment="Bottom"
+                                                Style="{StaticResource RecordingActionStyle}" Click="GenerateApiKey"
+                                                AutomationProperties.Name="{StaticResource GenerateApiKey}" ToolTipService.ToolTip="{StaticResource GenerateApiKey}">
+                                            <FontIcon Glyph="&#xE72C;" FontSize="15" />
+                                        </Button>
+                                        <Button x:Name="CopyApiKeyButton" Grid.Column="2" VerticalAlignment="Bottom"
+                                                Style="{StaticResource RecordingActionStyle}" Click="CopyKey"
+                                                AutomationProperties.Name="{StaticResource CopyKey}" ToolTipService.ToolTip="{StaticResource CopyKey}">
+                                            <FontIcon Glyph="&#xE8C8;" FontSize="15" />
+                                        </Button>
+                                    </Grid>
+                                    <TextBlock x:Name="ApiKeyFeedback" Visibility="Collapsed" TextWrapping="Wrap"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    <Button x:Name="SaveApiButton" Content="{StaticResource ApiApply}" Click="SaveApiConfiguration" />
+                                </StackPanel>
+                            </Border>
+                            <Border x:Name="ApiConnectionCard" Grid.Row="1" Grid.ColumnSpan="2" Style="{StaticResource ApiPanelStyle}">
+                                <StackPanel Spacing="12">
+                                    <TextBlock Text="{StaticResource ApiConnect}" Style="{StaticResource SubtitleTextBlockStyle}" />
+                                    <TextBlock x:Name="ApiConnectionEmpty" Text="{StaticResource ApiConnectionEmpty}" TextWrapping="Wrap"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    <Grid x:Name="ApiConnection" ColumnSpacing="8" Visibility="Collapsed">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <ComboBox x:Name="ApiAddress" Header="{StaticResource BaseAddress}" HorizontalAlignment="Stretch" />
+                                        <Button x:Name="CopyUrlButton" Grid.Column="1" VerticalAlignment="Bottom" Content="{StaticResource CopyAddress}" Click="CopyAddress" />
+                                    </Grid>
+                                    <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+                                    <TextBlock Text="{StaticResource ApiRoutes}" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                    <StackPanel Spacing="4">
+                                        <TextBlock Text="POST /v1/audio/speech" FontFamily="Consolas" IsTextSelectionEnabled="True" />
+                                        <TextBlock Text="GET  /v1/models" FontFamily="Consolas" IsTextSelectionEnabled="True" />
+                                        <TextBlock Text="GET  /v1/audio/voices" FontFamily="Consolas" IsTextSelectionEnabled="True" />
+                                    </StackPanel>
+                                    <Expander Header="{StaticResource ApiModelIds}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                                        <TextBlock Text="qwen3-tts-customvoice&#x0a;qwen3-tts-voicedesign&#x0a;qwen3-tts-clone&#x0a;qwen3-tts-customvoice-0.6b&#x0a;qwen3-tts-clone-0.6b"
+                                                   FontFamily="Consolas" IsTextSelectionEnabled="True" TextWrapping="Wrap" />
+                                    </Expander>
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+                        <TextBlock x:Name="CopyStatus" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    </StackPanel>
+                </ScrollView>
+            </PivotItem>
+
+            <PivotItem x:Name="EngineTab" Header="{StaticResource TabEngine}">
+                <ScrollView VerticalScrollBarVisibility="Auto">
+                  <StackPanel Margin="12,12,12,20" MaxWidth="960">
+                  <Grid ColumnSpacing="16" RowSpacing="14" SizeChanged="ArrangeSettingsPanels">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="1*" /><ColumnDefinition Width="1.25*" /></Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                    <Border Grid.ColumnSpan="2" Style="{StaticResource ApiPanelStyle}">
+                      <StackPanel Spacing="12">
+                        <TextBlock Text="{StaticResource Environment}" Style="{StaticResource SubtitleTextBlockStyle}" />
+                        <TextBlock x:Name="EngineDetails" Text="{StaticResource CheckingEngine}" TextWrapping="Wrap"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <CheckBox x:Name="UseCpu" Content="{StaticResource UseCpu}" Visibility="Collapsed" />
+                        <Button x:Name="InstallEngineButton" Content="{StaticResource InstallMissing}" Click="InstallEngine" Visibility="Collapsed" />
+                        <Button x:Name="PythonFolderButton" Content="{StaticResource ChoosePython}" Click="PickPython" Visibility="Collapsed" />
+                        <Button x:Name="RescanButton" Content="{StaticResource Rescan}" Click="Rescan" IsEnabled="False" />
+                      </StackPanel>
+                    </Border>
+                    <Border Grid.Row="1" Grid.ColumnSpan="2" Style="{StaticResource ApiPanelStyle}">
+                      <StackPanel Spacing="12">
+                        <TextBlock Text="{StaticResource Models}" Style="{StaticResource SubtitleTextBlockStyle}" />
+                        <TextBlock x:Name="ModelHint" Text="{StaticResource ModelsAfterEngine}" TextWrapping="Wrap"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <StackPanel x:Name="ModelRows" Spacing="8" />
+                        <Button x:Name="InstallAllButton" Content="{StaticResource DownloadMissing}" Click="InstallAllModels" Visibility="Collapsed" />
+                        <Button x:Name="ModelFolderButton" Content="{StaticResource ModelFolder}" Click="PickModelFolder" IsEnabled="False" />
+                      </StackPanel>
+                    </Border>
+                  </Grid>
+                  </StackPanel>
+                </ScrollView>
+            </PivotItem>
+            <PivotItem x:Name="AboutTab" Header="{StaticResource TabAbout}" Loaded="ShowHardwareInfo">
+                <ScrollView VerticalScrollBarVisibility="Auto">
+                  <StackPanel Margin="12,12,12,20" MaxWidth="960" Spacing="12">
+                    <Border Style="{StaticResource ApiPanelStyle}">
+                      <StackPanel Spacing="14">
+                        <TextBlock Text="{StaticResource InterfaceSettings}" Style="{StaticResource SubtitleTextBlockStyle}" />
+                        <Grid RowSpacing="12" SizeChanged="ResizeAboutSettings">
+                          <Grid.ColumnDefinitions>
+                              <ColumnDefinition Width="*" />
+                              <ColumnDefinition Width="0" />
+                              <ColumnDefinition Width="0" />
+                          </Grid.ColumnDefinitions>
+                          <Grid.RowDefinitions>
+                              <RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" />
+                          </Grid.RowDefinitions>
+                        <ComboBox x:Name="InterfaceLanguage" Header="{StaticResource InterfaceLanguage}" HorizontalAlignment="Stretch" SelectionChanged="ChangeInterfaceLanguage">
+                            <ComboBoxItem Content="English" Tag="en-US" />
+                            <ComboBoxItem Content="Русский" Tag="ru-RU" />
+                        </ComboBox>
+                        <ComboBox x:Name="InterfaceTheme" Grid.Row="1" Header="{StaticResource InterfaceTheme}" HorizontalAlignment="Stretch" SelectionChanged="ChangeTheme">
+                            <ComboBoxItem Content="{StaticResource SystemTheme}" Tag="Default" />
+                            <ComboBoxItem Content="{StaticResource DarkTheme}" Tag="Dark" />
+                            <ComboBoxItem Content="{StaticResource LightTheme}" Tag="Light" />
+                        </ComboBox>
+                        <StackPanel x:Name="SegmentBoundarySetting" Grid.Row="2" Spacing="6">
+                        <NumberBox x:Name="SegmentBoundaryWidthInput" Header="{StaticResource SegmentBoundaryWidth}" Minimum="1" Maximum="9"
+                                   Value="3" SmallChange="1" SpinButtonPlacementMode="Inline" HorizontalAlignment="Stretch"
+                                   ValueChanged="ChangeSegmentBoundaryWidth" />
+                        <StackPanel Orientation="Horizontal" Spacing="4" AutomationProperties.Name="{StaticResource SegmentBoundaryPreview}">
+                            <TextBlock Text="{StaticResource SegmentBoundaryFirst}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            <Border x:Name="SegmentBoundaryPreviewBar" Width="3" Height="16" CornerRadius="1.5" VerticalAlignment="Center"
+                                    Background="{StaticResource SegmentBoundaryBrush}" />
+                            <TextBlock Text="{StaticResource SegmentBoundarySecond}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        </StackPanel>
+                        </StackPanel>
+                        </Grid>
+                        <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+                        <Grid ColumnSpacing="12">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                            <Button x:Name="ResetSettingsButton" Content="{StaticResource ResetSettings}" Click="ResetPreferences" />
+                            <TextBlock x:Name="AboutSettingsStatus" Grid.Column="1" VerticalAlignment="Center"
+                                       TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        </Grid>
+                      </StackPanel>
+                    </Border>
+                    <Border x:Name="HardwarePanel" Style="{StaticResource ApiPanelStyle}">
+                        <StackPanel Spacing="10">
+                            <Grid ColumnSpacing="12">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                <TextBlock Text="{StaticResource HardwareTitle}" Style="{StaticResource SubtitleTextBlockStyle}" VerticalAlignment="Center" />
+                                <Button x:Name="HardwareCopyButton" Grid.Column="1" Style="{StaticResource RecordingActionStyle}"
+                                        Click="CopyHardwareInfo" IsEnabled="False" AutomationProperties.Name="{StaticResource CopyHardware}"
+                                        ToolTipService.ToolTip="{StaticResource CopyHardware}">
+                                    <SymbolIcon Symbol="Copy" />
+                                </Button>
+                            </Grid>
+                            <Grid ColumnSpacing="16" RowSpacing="8">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                                <TextBlock Text="{StaticResource HardwareProcessor}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                <TextBlock x:Name="AboutProcessor" Grid.Column="1" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+                                <TextBlock Grid.Row="1" Text="{StaticResource HardwareMemory}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                <TextBlock x:Name="AboutMemory" Grid.Row="1" Grid.Column="1" IsTextSelectionEnabled="True" />
+                                <TextBlock Grid.Row="2" Text="{StaticResource HardwareGraphics}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                <TextBlock x:Name="AboutGraphics" Grid.Row="2" Grid.Column="1" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+                            </Grid>
+                            <TextBlock x:Name="HardwareCopyStatus" Visibility="Collapsed" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource ApiPanelStyle}">
+                        <StackPanel Spacing="12">
+                            <Grid ColumnSpacing="16">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                <Image Source="ms-appx:///Assets/QwenTtsStudio.png" Width="54" Height="54" VerticalAlignment="Top" />
+                                <StackPanel Grid.Column="1" Spacing="4">
+                                    <TextBlock Text="Qwen3 TTS Forge" Style="{StaticResource SubtitleTextBlockStyle}" />
+                                    <TextBlock x:Name="AboutVersion" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    <TextBlock x:Name="AboutAuthor" />
+                                </StackPanel>
+                            </Grid>
+                            <HyperlinkButton x:Name="AboutRepository" Content="{StaticResource AboutRepository}" Padding="0,6" />
+                            <Button x:Name="CheckUpdatesButton" Content="{StaticResource CheckUpdates}" Click="CheckForUpdates" />
+                            <TextBlock x:Name="AboutUpdateStatus" TextWrapping="Wrap" Visibility="Collapsed"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" AutomationProperties.LiveSetting="Polite" />
+                            <HyperlinkButton x:Name="AboutRelease" Content="{StaticResource OpenUpdateRelease}" Padding="0,6" Visibility="Collapsed" />
+                        </StackPanel>
+                    </Border>
+                  </StackPanel>
+                </ScrollView>
+            </PivotItem>
+        </Pivot>
+
+        <StackPanel Grid.Row="2" Padding="28,8,28,20" Spacing="8">
+            <InfoBar x:Name="Notice" IsOpen="False" />
+            <Grid x:Name="SetupActivity" Visibility="Collapsed" ColumnSpacing="12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Spacing="5">
+                    <TextBlock x:Name="SetupStatus" TextWrapping="Wrap" />
+                    <ProgressBar x:Name="SetupProgress" IsIndeterminate="True" />
+                </StackPanel>
+                <Button x:Name="CancelSetupButton" Grid.Column="1" Content="{StaticResource CancelDownload}"
+                        Click="CancelSetup" VerticalAlignment="Center" />
+            </Grid>
+            <StackPanel x:Name="ProjectRecordingPanel" Visibility="Collapsed" Spacing="4" Padding="12,8" CornerRadius="8" BorderThickness="1"
+                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
+                <InfoBar x:Name="UnassignedVoiceWarning" IsClosable="False" Severity="Warning"
+                         Title="{StaticResource ProjectUnassignedTitle}" Message="{StaticResource ProjectUnassignedVoice}">
+                    <InfoBar.ActionButton>
+                        <Button x:Name="SelectUnassignedButton" Content="{StaticResource SelectUnassigned}" Click="SelectUnassignedText" />
+                    </InfoBar.ActionButton>
+                </InfoBar>
+                <Grid ColumnSpacing="10">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                    <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                        <TextBlock Text="{StaticResource ProjectRecording}" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                        <TextBlock x:Name="ProjectProgress" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
+                        <Button x:Name="RecalculateSegmentsButton" Content="{StaticResource RecalculateSegments}"
+                                Style="{StaticResource SubtleButtonStyle}" Click="RecalculateProjectSegments" />
+                        <Border Width="1" Height="18" Margin="4,0" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+                        <Button x:Name="TimelineZoomOut" Content="&#xE71F;" FontFamily="Segoe Fluent Icons" Style="{StaticResource RecordingActionStyle}"
+                                ToolTipService.ToolTip="{StaticResource TimelineZoomOut}" AutomationProperties.Name="{StaticResource TimelineZoomOut}" Click="ChangeTimelineZoom" Tag="-1" />
+                        <Button x:Name="TimelineZoomReset" Content="{StaticResource FitTimeline}" Style="{StaticResource SubtleButtonStyle}"
+                                ToolTipService.ToolTip="{StaticResource FitTimeline}" AutomationProperties.Name="{StaticResource FitTimeline}" Click="ChangeTimelineZoom" Tag="0" />
+                        <Button x:Name="TimelineZoomIn" Content="&#xE8A3;" FontFamily="Segoe Fluent Icons" Style="{StaticResource RecordingActionStyle}"
+                                ToolTipService.ToolTip="{StaticResource TimelineZoomIn}" AutomationProperties.Name="{StaticResource TimelineZoomIn}" Click="ChangeTimelineZoom" Tag="1" />
+                        <Border Width="1" Height="18" Margin="4,0" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+                        <Button x:Name="StartTimelineButton" Content="&#xE892;" FontFamily="Segoe Fluent Icons" Style="{StaticResource RecordingActionStyle}" Tag="track"
+                                ToolTipService.ToolTip="{StaticResource StartTimeline}" AutomationProperties.Name="{StaticResource StartTimeline}" Click="JumpOnTimeline" />
+                        <Button x:Name="StartSegmentButton" Content="&#xEB9E;" FontFamily="Segoe Fluent Icons" Style="{StaticResource RecordingActionStyle}" Tag="segment"
+                                ToolTipService.ToolTip="{StaticResource StartSegment}" AutomationProperties.Name="{StaticResource StartSegment}" Click="JumpOnTimeline" />
+                        <Button x:Name="PlayProjectButton" Content="&#xE768;" FontFamily="Segoe Fluent Icons" Style="{StaticResource SubtleButtonStyle}"
+                                ToolTipService.ToolTip="{StaticResource PlayProject}" AutomationProperties.Name="{StaticResource PlayProject}" Click="PlayProject" />
+                        <Button x:Name="NextSegmentButton" Content="&#xEB9D;" FontFamily="Segoe Fluent Icons" Style="{StaticResource RecordingActionStyle}" Tag="next"
+                                ToolTipService.ToolTip="{StaticResource NextSegment}" AutomationProperties.Name="{StaticResource NextSegment}" Click="JumpOnTimeline" />
+                    </StackPanel>
+                </Grid>
+                <Grid x:Name="ProjectPlaybackRow" Visibility="Collapsed" ColumnSpacing="10">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                    <ScrollViewer x:Name="ProjectTimelineScroll" HorizontalScrollBarVisibility="Auto" HorizontalScrollMode="Enabled"
+                                  VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled" ZoomMode="Disabled"
+                                  ScrollViewer.IsHorizontalScrollChainingEnabled="False"
+                                  AutomationProperties.Name="{StaticResource TimelineScroll}" SizeChanged="TimelineViewportChanged">
+                    <Grid x:Name="ProjectTimelineContent" HorizontalAlignment="Left" SizeChanged="TimelineContentChanged">
+                        <Grid x:Name="ProjectTimeline" Height="14" VerticalAlignment="Center" Margin="9,0" IsHitTestVisible="False">
+                            <Grid.Resources><SolidColorBrush x:Key="RenderingSegmentBrush" Color="#FFFFAA35" /></Grid.Resources>
+                        </Grid>
+                        <Slider x:Name="ProjectSeek" Minimum="0" Maximum="1" StepFrequency="0.01" IsThumbToolTipEnabled="False" VerticalAlignment="Center"
+                                AutomationProperties.Name="{StaticResource SeekRecording}" ValueChanged="SeekProject"
+                                PointerMoved="ProjectTimelineHover" PointerExited="ProjectTimelineLeave" RightTapped="OpenTimelineSegmentMenu">
+                            <Slider.Resources>
+                                <SolidColorBrush x:Key="SliderTrackFill" Color="Transparent" />
+                                <SolidColorBrush x:Key="SliderTrackFillPointerOver" Color="Transparent" />
+                                <SolidColorBrush x:Key="SliderTrackFillPressed" Color="Transparent" />
+                                <SolidColorBrush x:Key="SliderTrackValueFill" Color="Transparent" />
+                                <SolidColorBrush x:Key="SliderTrackValueFillPointerOver" Color="Transparent" />
+                                <SolidColorBrush x:Key="SliderTrackValueFillPressed" Color="Transparent" />
+                            </Slider.Resources>
+                        </Slider>
+                    </Grid>
+                    </ScrollViewer>
+                    <TextBlock x:Name="ProjectPlaybackTime" Grid.Column="1" Margin="0,6,0,0" VerticalAlignment="Top" />
+                </Grid>
+            </StackPanel>
+            <ProgressBar x:Name="Progress" Visibility="Collapsed" />
+            <Grid ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                    <TextBlock x:Name="JobStatus" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    <TextBlock x:Name="JobElapsed" Visibility="Collapsed" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                </StackPanel>
+                <Button x:Name="VolumeButton" Style="{StaticResource SubtleButtonStyle}" Width="34" Height="32" Padding="0"
+                        AutomationProperties.Name="{StaticResource PlaybackVolume}" ToolTipService.ToolTip="{StaticResource PlaybackVolume}">
+                    <FontIcon x:Name="VolumeIcon" Glyph="&#xE767;" FontSize="15" />
+                    <Button.Flyout>
+                        <Flyout Placement="Top">
+                            <Slider x:Name="PlaybackVolumeSlider" Header="{StaticResource PlaybackVolume}" Width="172"
+                                    AutomationProperties.Name="{StaticResource PlaybackVolume}" Minimum="0" Maximum="100" Value="100"
+                                    StepFrequency="1" Loaded="InitializeVolumeSlider" ValueChanged="ChangePlaybackVolume" />
+                        </Flyout>
+                    </Button.Flyout>
+                </Button>
+                <Button x:Name="CancelButton" Grid.Column="2" Visibility="Collapsed" Click="CancelSpeech">
+                    <StackPanel Orientation="Horizontal" Spacing="7">
+                        <FontIcon Glyph="&#xE711;" FontSize="14" /><TextBlock x:Name="CancelButtonText" Text="{StaticResource Cancel}" />
+                    </StackPanel>
+                </Button>
+                <Button x:Name="RegenerateSegmentButton" Grid.Column="3" Click="RegenerateSegment" IsEnabled="False"
+                        AutomationProperties.Name="{StaticResource RegenerateSegment}">
+                    <StackPanel Orientation="Horizontal" Spacing="7">
+                        <FontIcon Glyph="&#xE72C;" FontSize="14" /><TextBlock Text="{StaticResource RegenerateSegment}" />
+                    </StackPanel>
+                </Button>
+                <Button x:Name="SpeakButton" Grid.Column="4" IsEnabled="False" Style="{StaticResource AccentButtonStyle}" Click="Synthesize">
+                    <StackPanel Orientation="Horizontal" Spacing="7">
+                        <FontIcon x:Name="SpeakButtonIcon" Glyph="&#xE189;" FontSize="14" /><TextBlock x:Name="SpeakButtonText" Text="{StaticResource Generate}" />
+                    </StackPanel>
+                </Button>
+            </Grid>
+        </StackPanel>
+      </Grid>
+      <Canvas x:Name="StudioVoiceDragLayer" IsHitTestVisible="False">
+          <Canvas.Resources>
+              <SolidColorBrush x:Key="DraggedVoiceOutline" Color="{ThemeResource SystemAccentColor}" />
+          </Canvas.Resources>
+      </Canvas>
+      <Grid x:Name="StartupSplash" AutomationProperties.Name="{StaticResource StartingEngine}">
+        <Grid.Background>
+            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                <GradientStop Color="#111830" Offset="0" />
+                <GradientStop Color="#221F49" Offset="0.55" />
+                <GradientStop Color="#351C4B" Offset="1" />
+            </LinearGradientBrush>
+        </Grid.Background>
+        <Ellipse Width="470" Height="470" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False">
+            <Ellipse.Fill>
+                <RadialGradientBrush>
+                    <GradientStop Color="#986C78F4" Offset="0" />
+                    <GradientStop Color="#006C78F4" Offset="1" />
+                </RadialGradientBrush>
+            </Ellipse.Fill>
+        </Ellipse>
+        <Border HorizontalAlignment="Center" VerticalAlignment="Center" Width="380" Padding="34"
+                CornerRadius="30" BorderThickness="1" BorderBrush="#507DAAFF">
+            <Border.Background>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                    <GradientStop Color="#435B85C8" Offset="0" />
+                    <GradientStop Color="#16222C54" Offset="0.6" />
+                    <GradientStop Color="#405A3984" Offset="1" />
+                </LinearGradientBrush>
+            </Border.Background>
+            <StackPanel HorizontalAlignment="Center" Spacing="14">
+                <Image Source="ms-appx:///Assets/QwenTtsStudio.png" Width="116" Height="116" />
+                <TextBlock Text="Qwen3 TTS Forge" HorizontalAlignment="Center" Foreground="White" FontSize="30" FontWeight="SemiBold" />
+                <TextBlock x:Name="SplashPhase" Text="{StaticResource CheckingEngine}" HorizontalAlignment="Center"
+                           Foreground="#E5ECFF" TextAlignment="Center" TextWrapping="Wrap" />
+                <ProgressBar Width="178" HorizontalAlignment="Center" IsIndeterminate="True" Foreground="#AEB9FF" />
+            </StackPanel>
+        </Border>
+      </Grid>
+    </Grid>
+</Window>

@@ -1,0 +1,13 @@
+{
+  "Id": "c39b6d5d-885c-5b01-82e0-3799ca433308",
+  "Name": "Irina · RU",
+  "Transcript": "Поверните налево и пройдите до здания с большими окнами. Вход находится во дворе, рядом с невысоким клёном.",
+  "Extension": ".wav",
+  "Description": "A native Russian woman around fifty with a soft low alto voice. Calm, helpful and precise delivery, with natural pauses and clear standard Russian diction.",
+  "ApiAvailable": true,
+  "Synthesis": {
+    "Language": "Russian",
+    "Compact": false,
+    "Speed": 0.94
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "Id": "f8593140-744e-5fda-b0e5-179ff2a521e7",
+  "Name": "Mikhail · RU",
+  "Transcript": "В эфире короткий выпуск новостей. В девять утра открывается выставка, а вечером в городском парке состоится концерт.",
+  "Extension": ".wav",
+  "Description": "A native Russian male broadcaster around forty with a resonant low baritone. Measured, confident studio diction in standard Russian, clear vowels, restrained delivery without exaggeration.",
+  "ApiAvailable": true,
+  "Synthesis": {
+    "Language": "Russian",
+    "Compact": false,
+    "Speed": 1.0
+  }
+}

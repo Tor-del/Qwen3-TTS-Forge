@@ -1,0 +1,13 @@
+{
+  "Id": "38b518da-9072-5c76-be6e-e396638aa2b0",
+  "Name": "Sofia · RU",
+  "Transcript": "Привет! Сегодня я покажу, как собрать простой проект. Для начала возьмите лист бумаги и запишите три первых шага.",
+  "Extension": ".wav",
+  "Description": "A native Russian young adult woman with a clear, bright, friendly voice. Conversational tutorial delivery, lightly energetic, articulate, natural standard Russian.",
+  "ApiAvailable": true,
+  "Synthesis": {
+    "Language": "Russian",
+    "Compact": false,
+    "Speed": 1.05
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "Id": "b67b8691-4f2a-5b7a-9200-46c4ae2be4ea",
+  "Name": "Emma · EN",
+  "Transcript": "The rain had stopped by the time we reached the station. A quiet breeze moved through the trees as the first train arrived.",
+  "Extension": ".wav",
+  "Description": "A native American English woman in her thirties with a clear, warm mid-range voice. Gentle conversational storytelling, consistent volume, precise but relaxed diction.",
+  "ApiAvailable": true,
+  "Synthesis": {
+    "Language": "English",
+    "Compact": false,
+    "Speed": 1.0
+  }
+}

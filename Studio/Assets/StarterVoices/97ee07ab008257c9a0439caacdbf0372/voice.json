@@ -1,0 +1,13 @@
+{
+  "Id": "97ee07ab-0082-57c9-a043-9caacdbf0372",
+  "Name": "Daniel · EN",
+  "Transcript": "Welcome to the workshop. Today we will build a small project, check each step, and take a moment to review the finished result.",
+  "Extension": ".wav",
+  "Description": "A native American English middle-aged man with a low, lightly textured voice. Steady presenter style, accessible and calm, clear consonants and natural pauses.",
+  "ApiAvailable": true,
+  "Synthesis": {
+    "Language": "English",
+    "Compact": false,
+    "Speed": 0.95
+  }
+}
