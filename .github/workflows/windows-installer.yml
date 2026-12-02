@@ -46,8 +46,9 @@ jobs:
           ./Build-Installer.ps1
           $setup = Get-Item -LiteralPath 'dist/Qwen3TtsForge-Setup-x64.exe'
           $appVersion = ([xml](Get-Content -Raw 'Studio/Studio.csproj')).Project.PropertyGroup.Version
-          if ($setup.VersionInfo.ProductVersion -ne $appVersion) {
-            throw "Installer version $($setup.VersionInfo.ProductVersion) does not match app version $appVersion."
+          $installerVersion = $setup.VersionInfo.ProductVersion.Trim()
+          if ($installerVersion -ne $appVersion) {
+            throw "Installer version $installerVersion does not match app version $appVersion."
           }
           if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -cne "v$appVersion") {
             throw "Release tag must be v$appVersion."
