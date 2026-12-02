@@ -332,6 +332,7 @@
   "StartupModelsMessage": "The selected setup needs {0}. You can download them now or install models later on the Engine tab.",
   "DownloadSelectedModels": "Download missing models for the selected size",
   "Elapsed": "Elapsed {0}",
+  "ElapsedWithEstimate": "Elapsed {0} · About {1} remaining",
   "GeneratingProgress": "Generating part {0:N0} of {1:N0} · {2:0}% complete",
   "SpeechCompletedTitle": "Speech generation complete",
   "SpeechCompletedMessage": "Your audio is ready in the history. Generation took {0}.",

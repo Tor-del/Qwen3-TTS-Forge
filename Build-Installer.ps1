@@ -13,7 +13,8 @@ try {
     $build = "$payload-build"
     dotnet restore Studio/Studio.csproj --packages .nuget/packages
     if ($LASTEXITCODE) { throw 'NuGet restore failed.' }
-    dotnet publish Studio/Studio.csproj -c Release --no-restore --no-self-contained -o $payload "-p:OutputPath=$build" -p:AppHostDotNetSearch=AppRelative -p:AppHostRelativeDotNet=runtime/dotnet
+    # The installer excludes PDBs. Older SDKs also reject SHA-256 Git commits when generating Source Link.
+    dotnet publish Studio/Studio.csproj -c Release --no-restore --no-self-contained -o $payload "-p:OutputPath=$build" -p:AppHostDotNetSearch=AppRelative -p:AppHostRelativeDotNet=runtime/dotnet -p:EnableSourceLink=false
     if ($LASTEXITCODE) { throw 'WinUI publish failed.' }
     # Framework-dependent publish omits the app's unpackaged XAML resources.
     foreach ($resource in 'Qwen3TtsForge.pri', 'App.xbf', 'MainWindow.xbf') {

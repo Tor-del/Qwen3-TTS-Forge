@@ -214,10 +214,19 @@ public sealed partial class MainWindow : Window
         if (busy)
         {
             jobClock.Restart();
-            JobElapsed.Text = L("Elapsed", ClockTime(jobClock.Elapsed));
+            UpdateJobElapsed();
         }
         else jobClock.Stop();
         UpdateActions();
+    }
+
+    private void UpdateJobElapsed()
+    {
+        var elapsed = ClockTime(jobClock.Elapsed);
+        var label = EstimatedProjectTimeLeft() is { } remaining
+            ? L("ElapsedWithEstimate", elapsed, ClockTime(remaining))
+            : L("Elapsed", elapsed);
+        if (JobElapsed.Text != label) JobElapsed.Text = label;
     }
 
     private async void CancelSpeech(object sender, RoutedEventArgs args)

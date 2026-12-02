@@ -26,8 +26,7 @@ public sealed partial class MainWindow
         historyTimer.Interval = TimeSpan.FromMilliseconds(250);
         historyTimer.Tick += (_, _) =>
         {
-            if (jobClock.IsRunning)
-                JobElapsed.Text = L("Elapsed", ClockTime(jobClock.Elapsed));
+            if (jobClock.IsRunning) UpdateJobElapsed();
             foreach (var card in historyCards)
                 card.UpdatePlayback();
             UpdateVoicePlayback();

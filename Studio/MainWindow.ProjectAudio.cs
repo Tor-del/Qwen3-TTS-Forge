@@ -20,6 +20,9 @@ public sealed partial class MainWindow
     private TaskCompletionSource? projectRunEnded;
     private CancellationTokenSource? activeSegment;
     private List<SpeechPart>? pendingSegments;
+    private readonly Queue<(string Model, double Work, double Seconds)> recentSegmentTimings = new();
+    private TimeSpan? segmentStartedAt;
+    private (double QueueSeconds, double CurrentSeconds)? projectEstimate;
     private bool confirmingProjectCancel;
     private string? renderingPart;
     private int readyPartCount;
@@ -158,6 +161,7 @@ public sealed partial class MainWindow
             JobStatus.Text = L("SpeechPausing");
             activeSegment?.Cancel();
         }
+        UpdateJobElapsed();
         UpdateActions();
     }
 
@@ -213,6 +217,7 @@ public sealed partial class MainWindow
         var existing = queue.FindIndex(index, part => part.Key == target.Key);
         if (existing >= 0) queue.RemoveAt(existing);
         queue.Insert(index, target);
+        UpdateProjectEstimate();
         JobStatus.Text = L("RegenerationQueued", projectParts.IndexOf(target) + 1);
         RebuildTimeline();
     }
@@ -275,6 +280,8 @@ public sealed partial class MainWindow
         renderingProject = true;
         canPauseProject = true;
         pendingSegments = pending;
+        recentSegmentTimings.Clear();
+        projectEstimate = null;
         var ended = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         projectRunEnded = ended;
         SetBusy(true);
@@ -300,6 +307,8 @@ public sealed partial class MainWindow
                 JobStatus.Text = L("RenderingSegment", rendered + 1, total, voice.Name);
                 renderingPart = part.Key;
                 RebuildTimeline();
+                var startedAt = jobClock.Elapsed;
+                segmentStartedAt = startedAt;
                 try
                 {
                     if (lastVoice != voice.Id)
@@ -322,6 +331,7 @@ public sealed partial class MainWindow
                     if (closed) return;
                     recordedSegments[part.Key] = duration;
                     pending.RemoveAt(0);
+                    RecordSegmentTiming(part, jobClock.Elapsed - startedAt);
                 }
                 catch (Exception) when (segment.IsCancellationRequested && !token.IsCancellationRequested)
                 {
@@ -331,11 +341,13 @@ public sealed partial class MainWindow
                 {
                     activeSegment = null;
                     renderingPart = null;
+                    segmentStartedAt = null;
                     if (!closed) RefreshProjectAudio();
                 }
             }
             canPauseProject = false;
             pendingSegments = null;
+            UpdateProjectEstimate();
             UpdateActions();
             if (AllProjectPartsReady && history is not null)
             {
@@ -374,6 +386,8 @@ public sealed partial class MainWindow
             canPauseProject = false;
             projectPause = null;
             pendingSegments = null;
+            segmentStartedAt = null;
+            projectEstimate = null;
             projectRunEnded = null;
             ended.TrySetResult();
             if (!closed)
@@ -394,6 +408,42 @@ public sealed partial class MainWindow
             }
             catch (Exception error) { if (!closed) ShowError(error.Message); }
         }
+    }
+
+    // Text length approximates synthesis work. The extra weight allows for per-segment overhead.
+    private static double SegmentWork(SpeechPart part) => part.Length + 40.0;
+
+    private void RecordSegmentTiming(SpeechPart part, TimeSpan elapsed)
+    {
+        if (recentSegmentTimings.Count == 8) recentSegmentTimings.Dequeue();
+        recentSegmentTimings.Enqueue((CloneModel(part.Settings.Compact, part.Settings.RussianStress),
+            SegmentWork(part), elapsed.TotalSeconds));
+        segmentStartedAt = null;
+        UpdateProjectEstimate();
+    }
+
+    private void UpdateProjectEstimate()
+    {
+        projectEstimate = null;
+        if (pendingSegments is { Count: > 0 } pending && recentSegmentTimings.Count > 0)
+        {
+            var average = recentSegmentTimings.Sum(timing => timing.Seconds) / recentSegmentTimings.Sum(timing => timing.Work);
+            var byModel = recentSegmentTimings.GroupBy(timing => timing.Model).ToDictionary(group => group.Key,
+                group => group.Sum(timing => timing.Seconds) / group.Sum(timing => timing.Work));
+            double Estimate(SpeechPart part) =>
+                SegmentWork(part) * byModel.GetValueOrDefault(CloneModel(part.Settings.Compact, part.Settings.RussianStress), average);
+
+            projectEstimate = (pending.Sum(Estimate), Estimate(pending[0]));
+        }
+        UpdateJobElapsed();
+    }
+
+    private TimeSpan? EstimatedProjectTimeLeft()
+    {
+        if (projectEstimate is not { } estimate) return null;
+        var spent = projectPause is null && segmentStartedAt is { } start
+            ? Math.Min(estimate.CurrentSeconds, (jobClock.Elapsed - start).TotalSeconds) : 0;
+        return TimeSpan.FromSeconds(Math.Max(1, Math.Ceiling(estimate.QueueSeconds - spent)));
     }
 
     private async Task<byte[]?> RenderPart(SpeechPart part, SavedVoice voice, string reference, CancellationToken token)

@@ -800,7 +800,7 @@
                 </Grid.ColumnDefinitions>
                 <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
                     <TextBlock x:Name="JobStatus" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                    <TextBlock x:Name="JobElapsed" Visibility="Collapsed" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    <TextBlock x:Name="JobElapsed" Visibility="Collapsed" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                 </StackPanel>
                 <Button x:Name="VolumeButton" Style="{StaticResource SubtleButtonStyle}" Width="34" Height="32" Padding="0"
                         AutomationProperties.Name="{StaticResource PlaybackVolume}" ToolTipService.ToolTip="{StaticResource PlaybackVolume}">
