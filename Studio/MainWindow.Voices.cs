@@ -15,8 +15,6 @@ public sealed partial class MainWindow
     private VoiceLibrary? library;
     private StorageFile? pendingVoiceSample;
     private bool editingVoice;
-    private bool restoringVoiceModel;
-    private bool checkingVoiceModel;
     private readonly Dictionary<Guid, Border> libraryVoiceSwatches = [];
     private SavedVoice? SelectedVoice => (SavedVoicesList?.SelectedItem as ListViewItem)?.Tag as SavedVoice;
 
@@ -112,9 +110,7 @@ public sealed partial class MainWindow
         VoiceSampleName.Text = selected?.Name ?? L("SampleLength");
         var synthesis = selected?.SynthesisSettings ?? new VoiceSynthesis(Compact: preferences.CompactModel);
         VoiceSynthesisLanguage.SelectedIndex = Math.Max(0, Array.IndexOf(AudioLanguages, synthesis.Language));
-        restoringVoiceModel = true;
-        VoiceSynthesisModel.SelectedIndex = synthesis.RussianStress ? 2 : synthesis.Compact ? 1 : 0;
-        restoringVoiceModel = false;
+        VoiceSynthesisModel.SelectedIndex = synthesis.Compact ? 1 : 0;
         VoiceSynthesisSpeed.Value = synthesis.Speed;
         VoiceSynthesisSpeedValue.Text = $"{synthesis.Speed:0.##}×";
         if (selected is not null && synthesis.Language != "Auto")
@@ -128,49 +124,8 @@ public sealed partial class MainWindow
     private string ReadVoiceTranscript() => SelectedVoice?.Transcript ?? VoiceTranscript.Text.Trim();
 
     private VoiceSynthesis ReadVoiceSynthesis() => new(
-        VoiceSynthesisModel.SelectedIndex == 2 ? "Russian" : (VoiceSynthesisLanguage.SelectedItem as ComboBoxItem)?.Tag as string ?? "Auto",
-        VoiceSynthesisModel.SelectedIndex == 1, Math.Round(VoiceSynthesisSpeed.Value, 2), VoiceSynthesisModel.SelectedIndex == 2);
-
-    private async void ChangeVoiceModel(object sender, SelectionChangedEventArgs args)
-    {
-        VoiceSynthesisChanged(sender, args);
-        if (VoiceSynthesisModel is not { SelectedIndex: 2 } || restoringVoiceModel || initializing || checkingVoiceModel) return;
-        var previous = args.RemovedItems.FirstOrDefault();
-        var oldLanguage = VoiceSynthesisLanguage.SelectedIndex;
-        checkingVoiceModel = true;
-        var available = false;
-        try
-        {
-            await Task.Yield();
-            if (closed || VoiceSynthesisModel.SelectedIndex != 2) return;
-            VoiceSynthesisLanguage.SelectedIndex = Array.IndexOf(AudioLanguages, "Russian");
-            UpdateVoiceActions();
-            if (!ready) { ShowError(L("RussianStressEngineNeeded")); return; }
-            await RefreshModels(lifetime.Token);
-            if (closed) return;
-            available = checkpoints.GetValueOrDefault(RussianStressModel) is not null;
-            if (available) return;
-            var dialog = CreateDialog("RussianStressModel", L("RussianStressDownloadPrompt"), "Download", "Cancel");
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(dialog, "RussianStressDownloadDialog");
-            if (await dialog.ShowAsync() != ContentDialogResult.Primary || closed) return;
-            await InstallModels([RussianStressModel]);
-            available = checkpoints.GetValueOrDefault(RussianStressModel) is not null;
-        }
-        catch (Exception error) { if (!closed) ShowError(error.Message); }
-        finally
-        {
-            checkingVoiceModel = false;
-            if (!closed)
-            {
-                if (!available && VoiceSynthesisModel.SelectedIndex == 2)
-                {
-                    VoiceSynthesisModel.SelectedIndex = previous is null ? 0 : Math.Max(0, VoiceSynthesisModel.Items.IndexOf(previous));
-                    VoiceSynthesisLanguage.SelectedIndex = oldLanguage;
-                }
-                UpdateVoiceActions();
-            }
-        }
-    }
+        (VoiceSynthesisLanguage.SelectedItem as ComboBoxItem)?.Tag as string ?? "Auto",
+        VoiceSynthesisModel.SelectedIndex == 1, Math.Round(VoiceSynthesisSpeed.Value, 2));
 
     private void VoiceSynthesisChanged(object sender, SelectionChangedEventArgs args)
     {
@@ -202,7 +157,7 @@ public sealed partial class MainWindow
         var design = !existing && VoiceSource.SelectedIndex == 1;
         var preset = !existing && VoiceSource.SelectedIndex == 2;
         var generated = design || preset;
-        var available = !editingVoice && !checkingVoiceModel && !choosingFile && activeJob is null && setupJob is null && !MicrophoneBusy;
+        var available = !editingVoice && !choosingFile && activeJob is null && setupJob is null && !MicrophoneBusy;
         NewVoiceButton.IsEnabled = available;
         ImportVoiceArchiveButton.IsEnabled = available && library is not null;
         ExportVoiceArchiveButton.IsEnabled = available && (existing || (generated && ready) || pendingVoiceSample is not null);
@@ -225,8 +180,7 @@ public sealed partial class MainWindow
         VoiceName.IsReadOnly = VoiceDescription.IsReadOnly = !available;
         VoiceLanguage.IsEnabled = ChooseVoiceSampleButton.IsEnabled = PresetVoice.IsEnabled = available;
         VoiceRecordingExample.IsEnabled = available || microphone is not null;
-        VoiceSynthesisModel.IsEnabled = VoiceSynthesisSpeed.IsEnabled = available;
-        VoiceSynthesisLanguage.IsEnabled = available && VoiceSynthesisModel.SelectedIndex != 2;
+        VoiceSynthesisModel.IsEnabled = VoiceSynthesisSpeed.IsEnabled = VoiceSynthesisLanguage.IsEnabled = available;
         RecordVoiceButton.IsEnabled = microphone is not null ? !changingMicrophone : available;
         SaveVoiceButton.Content = existing ? L("SaveVoiceChanges") : generated ? L("CreateVoice") : L("SaveVoice");
         SaveVoiceButton.Visibility = !existing || VoiceName.Text.Trim() != selected!.Name ||

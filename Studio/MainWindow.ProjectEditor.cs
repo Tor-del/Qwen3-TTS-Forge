@@ -111,7 +111,7 @@ public sealed partial class MainWindow
             item.ContextFlyout = new MenuFlyout { Items = { favoriteAction } };
             var settings = voice.SynthesisSettings;
             AutomationProperties.SetName(item, voice.Name);
-            var model = settings.RussianStress ? L("RussianStressModel") : settings.Compact ? "0.6B" : "1.7B";
+            var model = settings.Compact ? "0.6B" : "1.7B";
             ToolTipService.SetToolTip(item, $"{voice.Name} · {L(settings.Language)} · {model} · {settings.Speed:0.##}×");
             var star = new Button
             {
@@ -281,7 +281,7 @@ public sealed partial class MainWindow
         return text.Replace("\r\n", "\n").Replace('\r', '\n');
     }
 
-    private void ReplaceEditorText(int position, int length, string input, bool unassigned = false, bool attachToPrevious = false)
+    private void ReplaceEditorText(int position, int length, string input, bool unassigned = false)
     {
         if (project is null || (input.Length == 0 && length == 0)) return;
         var oldText = project.Text;
@@ -297,7 +297,7 @@ public sealed partial class MainWindow
             var count = newText.Length - (oldText.Length - length);
             if (count >= 0 && newText.AsSpan(0, position).SequenceEqual(oldText.AsSpan(0, position)) &&
                 newText.AsSpan(position + count).SequenceEqual(oldText.AsSpan(position + length)))
-                project.ReplaceTextAt(position, length, newText.Substring(position, count), unassigned, attachToPrevious);
+                project.ReplaceTextAt(position, length, newText.Substring(position, count), unassigned);
             else project.ChangeText(newText);
             var caret = Math.Clamp(position + Math.Max(0, count), 0, project.Text.Length);
             document.Selection.SetRange(caret, caret);
@@ -313,15 +313,6 @@ public sealed partial class MainWindow
         TextCount.Text = L("Characters", project.Text.Length);
         ReadProjectSelection();
         InvalidateProjectPlan();
-    }
-
-    private bool CanInsertStressMark => ProjectEditable && editorHasCaret && selectionLength == 0 &&
-        project is { } current && ForgeProject.CanAddStressMark(current.Text, selectionStart);
-
-    private void InsertStressMark(object sender, RoutedEventArgs args)
-    {
-        if (CanInsertStressMark)
-            ReplaceEditorText(selectionStart, 0, ForgeProject.StressMark, attachToPrevious: true);
     }
 
     private void ChangeEditorZoom(object sender, RoutedEventArgs args)
@@ -518,7 +509,7 @@ public sealed partial class MainWindow
             return;
         }
         var settings = voice.SynthesisSettings;
-        project.AssignVoice(target.Start, target.Length, new SpeechSettings(voice.Id, settings.Language, settings.Speed, settings.Compact, settings.RussianStress));
+        project.AssignVoice(target.Start, target.Length, new SpeechSettings(voice.Id, settings.Language, settings.Speed, settings.Compact));
         InvalidateProjectPlan();
     }
 
@@ -594,7 +585,6 @@ public sealed partial class MainWindow
         ClearVoiceButton.Visibility = hasVoice ? Visibility.Visible : Visibility.Collapsed;
         ClearVoiceButton.IsEnabled = canSetVoice;
         SelectUnassignedButton.IsEnabled = editable && !pendingProjectPlan;
-        InsertStressMarkButton.IsEnabled = CanInsertStressMark;
         RecalculateSegmentsButton.IsEnabled = editable && !pendingProjectPlan && !confirmingSegmentRecalculation &&
             (projectParts.Count > 1 || project!.Cuts.Count > 0 || project.FixedSections.Count > 0);
         PlayProjectButton.IsEnabled = !pendingProjectPlan && CanPlayAtCursor;

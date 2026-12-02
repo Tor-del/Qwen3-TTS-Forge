@@ -237,13 +237,6 @@
                                           Stroke="{Binding Foreground, ElementName=SplitSegmentButton}"
                                           Data="M2,6 L6,6 L6,12 L2,12 Z M12,6 L16,6 L16,12 L12,12 Z M9,2 L9,16" />
                                 </Button>
-                                <Button x:Name="InsertStressMarkButton" Style="{StaticResource SubtleButtonStyle}"
-                                        ToolTipService.ToolTip="{StaticResource InsertStressMarkHint}" AutomationProperties.Name="{StaticResource InsertStressMark}"
-                                        Click="InsertStressMark" IsEnabled="False">
-                                    <StackPanel Orientation="Horizontal" Spacing="6">
-                                        <TextBlock Text="&#x25CC;&#x0301;" /><TextBlock Text="{StaticResource InsertStressMark}" />
-                                    </StackPanel>
-                                </Button>
                                 <Button x:Name="EditorZoomOut" Content="&#xE71F;" FontFamily="Segoe Fluent Icons" Style="{StaticResource RecordingActionStyle}"
                                         ToolTipService.ToolTip="{StaticResource EditorZoomOut}" AutomationProperties.Name="{StaticResource EditorZoomOut}" Click="ChangeEditorZoom" Tag="-1" />
                                 <Button x:Name="EditorZoomReset" Content="100%" Style="{StaticResource SubtleButtonStyle}"
@@ -379,9 +372,8 @@
                                     <ComboBox x:Name="VoiceSynthesisLanguage" Header="{StaticResource TextLanguage}" HorizontalAlignment="Stretch"
                                               SelectionChanged="VoiceSynthesisChanged" />
                                     <ComboBox x:Name="VoiceSynthesisModel" Grid.Column="1" Header="{StaticResource ModelVariant}" HorizontalAlignment="Stretch"
-                                              SelectionChanged="ChangeVoiceModel">
+                                              SelectionChanged="VoiceSynthesisChanged">
                                         <ComboBoxItem Content="1.7B" /><ComboBoxItem Content="0.6B" />
-                                        <ComboBoxItem Content="{StaticResource RussianStressModel}" />
                                     </ComboBox>
                                     <Grid Grid.Column="2">
                                         <Slider x:Name="VoiceSynthesisSpeed" Header="{StaticResource SpeechSpeed}" Minimum="0.5" Maximum="2"

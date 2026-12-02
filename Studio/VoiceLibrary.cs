@@ -3,7 +3,7 @@ using static QwenTtsStudio.Localization;
 
 namespace QwenTtsStudio;
 
-internal sealed record VoiceSynthesis(string Language = "Auto", bool Compact = false, double Speed = 1, bool RussianStress = false)
+internal sealed record VoiceSynthesis(string Language = "Auto", bool Compact = false, double Speed = 1)
 {
     internal static readonly VoiceSynthesis Default = new();
     internal bool IsValid => ForgeProject.Languages.Contains(Language) && double.IsFinite(Speed) && Speed is >= 0.5 and <= 2;

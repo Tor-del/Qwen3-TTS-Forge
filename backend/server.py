@@ -20,7 +20,7 @@ from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from starlette.background import BackgroundTask
 
-from checkpoints import CLONE, CLONE_MODELS, CUSTOM, CUSTOM_MODELS, DESIGN, MODELS, RUSSIAN_STRESS, checkpoint_source
+from checkpoints import CLONE, CLONE_MODELS, CUSTOM, CUSTOM_MODELS, DESIGN, MODELS, checkpoint_source
 from engine import Canceled, Engine, FORMATS, LANGUAGES, SPEAKERS, check_cancel, split_text
 from ui_language import tr
 from saved_voices import PREFIX as SAVED_VOICE_PREFIX, find_voice, list_voices
@@ -76,6 +76,8 @@ class SpeechRequest(BaseModel):
             raise ValueError(tr("Доступные форматы: {}", "Available formats: {}", ", ".join(FORMATS)))
         if self.stream_format != "audio":
             raise ValueError(tr("Для stream_format доступно значение audio.", "The supported stream_format is audio."))
+        if self.base_model not in CLONE_MODELS:
+            raise ValueError(tr("Для base_model выберите модель Base.", "Choose a Base model for base_model."))
         if self.saved_voice:
             if self.model not in CUSTOM_MODELS | CLONE_MODELS or self.reference_audio is not None or self.reference_text is not None:
                 raise ValueError(tr("Для сохранённого голоса укажите его ID в поле voice без отдельного образца.",
@@ -89,8 +91,6 @@ class SpeechRequest(BaseModel):
                 raise ValueError(tr("Доступные голоса: {}", "Available voices: {}", ", ".join(SPEAKERS)))
         if self.model == DESIGN and not self.instructions:
             raise ValueError(tr("Опишите голос в поле instructions.", "Enter a voice description in instructions."))
-        if self.base_model not in CLONE_MODELS:
-            raise ValueError(tr("Для base_model выберите модель Base.", "Choose a Base model for base_model."))
         if self.model in CLONE_MODELS and not self.reference_audio:
             raise ValueError(tr("Передайте образец голоса в поле reference_audio.", "Provide a voice sample in reference_audio."))
         return self
@@ -254,14 +254,6 @@ async def speech(payload: SpeechRequest, request: Request,
         _, saved_sample, transcript = voice
         model = payload.model if payload.model in CLONE_MODELS else CLONE + "-0.6b" if payload.model.endswith("-0.6b") else CLONE
         payload = payload.model_copy(update={"model": model, "reference_text": transcript})
-    if payload.model == RUSSIAN_STRESS:
-        payload = payload.model_copy(update={"language": "Russian"})
-        if checkpoint_source(MODELS[RUSSIAN_STRESS]) == MODELS[RUSSIAN_STRESS]:
-            return JSONResponse({"error": {
-                "message": tr("Скачайте модель русского с ударениями.", "Download the Russian stress model."),
-                "type": "model_not_installed",
-                "missing_models": [RUSSIAN_STRESS],
-            }}, status_code=409)
     streaming = (api_pcm_streaming and request.scope["path"] == "/v1/audio/speech"
                  and payload.response_format == "pcm" and payload.speed == 1)
     chunks = split_text(payload.input, first_limit=110) if streaming else None

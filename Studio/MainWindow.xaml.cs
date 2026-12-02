@@ -20,7 +20,6 @@ public sealed partial class MainWindow : Window
     private const string CustomVoice = "qwen3-tts-customvoice";
     private const string VoiceDesign = "qwen3-tts-voicedesign";
     private const string VoiceClone = "qwen3-tts-clone";
-    private const string RussianStressModel = "qwen3-tts-clone-ru-stress";
     private const long ReferenceLimit = VoiceLibrary.MaxSampleBytes;
     private readonly LocalEngine engine = new();
     private readonly CancellationTokenSource lifetime = new();
@@ -30,7 +29,6 @@ public sealed partial class MainWindow : Window
     private bool choosingFile;
     private bool closed;
     private static string ModelId(string mode, bool compact) => compact && mode != VoiceDesign ? mode + "-0.6b" : mode;
-    private static string CloneModel(bool compact, bool russianStress) => russianStress ? RussianStressModel : ModelId(VoiceClone, compact);
 
     private readonly string? initialFile;
 

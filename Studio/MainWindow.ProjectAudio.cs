@@ -416,7 +416,7 @@ public sealed partial class MainWindow
     private void RecordSegmentTiming(SpeechPart part, TimeSpan elapsed)
     {
         if (recentSegmentTimings.Count == 8) recentSegmentTimings.Dequeue();
-        recentSegmentTimings.Enqueue((CloneModel(part.Settings.Compact, part.Settings.RussianStress),
+        recentSegmentTimings.Enqueue((ModelId(VoiceClone, part.Settings.Compact),
             SegmentWork(part), elapsed.TotalSeconds));
         segmentStartedAt = null;
         UpdateProjectEstimate();
@@ -431,7 +431,7 @@ public sealed partial class MainWindow
             var byModel = recentSegmentTimings.GroupBy(timing => timing.Model).ToDictionary(group => group.Key,
                 group => group.Sum(timing => timing.Seconds) / group.Sum(timing => timing.Work));
             double Estimate(SpeechPart part) =>
-                SegmentWork(part) * byModel.GetValueOrDefault(CloneModel(part.Settings.Compact, part.Settings.RussianStress), average);
+                SegmentWork(part) * byModel.GetValueOrDefault(ModelId(VoiceClone, part.Settings.Compact), average);
 
             projectEstimate = (pending.Sum(Estimate), Estimate(pending[0]));
         }
@@ -452,7 +452,7 @@ public sealed partial class MainWindow
         request.Headers.Add("X-Qwen-Job-Id", Guid.NewGuid().ToString());
         request.Content = JsonContent.Create(new
         {
-            model = CloneModel(part.Settings.Compact, part.Settings.RussianStress),
+            model = ModelId(VoiceClone, part.Settings.Compact),
             input = part.Text,
             language = part.Settings.Language,
             reference_audio = reference,

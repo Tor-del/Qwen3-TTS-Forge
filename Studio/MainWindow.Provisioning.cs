@@ -12,7 +12,7 @@ public sealed partial class MainWindow
 {
     private static readonly (string Key, string Name)[] ModelNames =
         [(CustomVoice, "CustomVoice 1.7B"), (VoiceDesign, "Voice Design 1.7B"), (VoiceClone, "Base 1.7B"),
-         (CustomVoice + "-0.6b", "CustomVoice 0.6B"), (VoiceClone + "-0.6b", "Base 0.6B"), (RussianStressModel, "")];
+         (CustomVoice + "-0.6b", "CustomVoice 0.6B"), (VoiceClone + "-0.6b", "Base 0.6B")];
     private Provisioner? provisioner;
     private string? appRoot;
     private EnginePaths? paths;
@@ -25,7 +25,7 @@ public sealed partial class MainWindow
     {
         var sizes = project is { } current && current.Voices.Any(range => range.Voice is not null)
             ? current.Voices.Where(range => range.Voice is not null).Select(range => range.Compact ?? current.Compact)
-                : projectVoices.Where(voice => !voice.SynthesisSettings.RussianStress).Select(voice => voice.SynthesisSettings.Compact);
+            : projectVoices.Select(voice => voice.SynthesisSettings.Compact);
         sizes = sizes.DefaultIfEmpty(project?.Compact ?? preferences.CompactModel).Distinct();
         return [CustomVoice, VoiceDesign, ..sizes.Select(compact => ModelId(VoiceClone, compact))];
     }
@@ -150,9 +150,8 @@ public sealed partial class MainWindow
     private void DrawModels()
     {
         ModelRows.Children.Clear();
-        foreach (var (key, label) in ModelNames)
+        foreach (var (key, name) in ModelNames)
         {
-            var name = key == RussianStressModel ? L("RussianStressModel") : label;
             var source = checkpoints.GetValueOrDefault(key);
             var row = new Grid { MinHeight = 32, ColumnSpacing = 10 };
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });

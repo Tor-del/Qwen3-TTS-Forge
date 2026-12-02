@@ -6,7 +6,7 @@ import subprocess
 from pathlib import Path
 from threading import Event
 
-from checkpoints import CUSTOM_MODELS, DESIGN, MODELS, RUSSIAN_STRESS, checkpoint_source
+from checkpoints import CUSTOM_MODELS, DESIGN, MODELS, checkpoint_source
 from ui_language import tr
 SPEAKERS = ("Vivian", "Serena", "Uncle_Fu", "Dylan", "Eric", "Ryan", "Aiden", "Ono_Anna", "Sohee")
 LANGUAGES = ("Auto", "Russian", "English", "Chinese", "Japanese", "Korean", "German",
@@ -129,7 +129,7 @@ class Engine:
             dtype = torch.float32
             if cuda and torch.cuda.is_bf16_supported(including_emulation=False):
                 dtype = torch.bfloat16
-            elif cuda and not model_id.endswith("-0.6b") and model_id != RUSSIAN_STRESS:
+            elif cuda and not model_id.endswith("-0.6b"):
                 dtype = torch.float16
             progress("loading", None, None)
             self.model = Qwen3TTSModel.from_pretrained(

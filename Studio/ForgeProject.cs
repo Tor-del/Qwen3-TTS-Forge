@@ -6,18 +6,17 @@ using System.Text.Json.Serialization;
 
 namespace QwenTtsStudio;
 
-internal sealed record SpeechSettings(Guid? Voice, string Language, double Speed, bool Compact, bool RussianStress = false);
+internal sealed record SpeechSettings(Guid? Voice, string Language, double Speed, bool Compact);
 
-internal sealed record VoiceRange(int Start, int Length, Guid? Voice = null, string? Language = null, double? Speed = null, bool? Compact = null, bool RussianStress = false)
+internal sealed record VoiceRange(int Start, int Length, Guid? Voice = null, string? Language = null, double? Speed = null, bool? Compact = null)
 {
     [JsonIgnore]
     public int End => Start + Length;
     [JsonIgnore]
-    public bool HasSettings => Voice is not null || Language is not null || Speed is not null || Compact is not null || RussianStress;
+    public bool HasSettings => Voice is not null || Language is not null || Speed is not null || Compact is not null;
 
     public SpeechSettings Resolve(SpeechSettings defaults) =>
-        new(Voice ?? defaults.Voice, RussianStress ? "Russian" : Language ?? defaults.Language,
-            Speed ?? defaults.Speed, !RussianStress && (Compact ?? defaults.Compact), RussianStress);
+        new(Voice ?? defaults.Voice, Language ?? defaults.Language, Speed ?? defaults.Speed, Compact ?? defaults.Compact);
 }
 
 internal sealed record SpeechPart(int Start, int Length, SpeechSettings Settings, string Text, string Key);
@@ -74,7 +73,7 @@ internal sealed class ForgeProject
     public void AssignVoice(int start, int length, SpeechSettings settings)
     {
         var end = start + length;
-        Assign(start, length, range => new(range.Start, range.Length, settings.Voice, settings.Language, settings.Speed, settings.Compact, settings.RussianStress),
+        Assign(start, length, range => new(range.Start, range.Length, settings.Voice, settings.Language, settings.Speed, settings.Compact),
             mergeIdentical: false);
         Voices = CoalesceVoices((left, right) =>
             (left.Start < end && left.End > start) || (right.Start < end && right.End > start),
@@ -134,7 +133,7 @@ internal sealed class ForgeProject
     {
         RecalculateSegments((start, end));
         Assign(start, end - start, range => settings == Defaults ? new(range.Start, range.Length)
-            : new(range.Start, range.Length, settings.Voice, settings.Language, settings.Speed, settings.Compact, settings.RussianStress));
+            : new(range.Start, range.Length, settings.Voice, settings.Language, settings.Speed, settings.Compact));
         AddCut(start);
         AddCut(end);
         FixedSections.Add(new(start, end));
@@ -150,12 +149,6 @@ internal sealed class ForgeProject
             AddCut(end);
         }
     }
-
-    public const string StressMark = "\u0301";
-
-    public static bool CanAddStressMark(string text, int position) => position > 0 && position <= text.Length &&
-        "аеёиоуыэюяАЕЁИОУЫЭЮЯ".Contains(text[position - 1]) &&
-        (position == text.Length || !IsCombiningMark(text, position));
 
     private static bool IsCombiningMark(string text, int position) => CharUnicodeInfo.GetUnicodeCategory(text, position)
         is UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark or UnicodeCategory.EnclosingMark;
@@ -190,11 +183,11 @@ internal sealed class ForgeProject
         ReplaceText(replacement, start, oldEnd, newEnd);
     }
 
-    public void ReplaceTextAt(int position, int length, string value, bool unassigned, bool attachToPrevious = false)
+    public void ReplaceTextAt(int position, int length, string value, bool unassigned)
     {
         var end = position + length;
         ReplaceText(string.Concat(Text.AsSpan(0, position), value.AsSpan(), Text.AsSpan(end)), position, end,
-            position + value.Length, attachToPrevious);
+            position + value.Length);
         if (unassigned && value.Length > 0) Assign(position, value.Length, range => new(range.Start, range.Length));
     }
 
@@ -272,14 +265,13 @@ internal sealed class ForgeProject
         }
     }
 
-    private void ReplaceText(string replacement, int start, int oldEnd, int newEnd, bool attachToPrevious = false)
+    private void ReplaceText(string replacement, int start, int oldEnd, int newEnd)
     {
         var delta = newEnd - oldEnd;
         var ranges = new List<VoiceRange>();
         foreach (var range in Voices)
         {
-            if (range.End <= start)
-                ranges.Add(attachToPrevious && range.End == start ? range with { Length = range.Length + delta } : range);
+            if (range.End <= start) ranges.Add(range);
             else if (range.Start >= oldEnd) ranges.Add(range with { Start = range.Start + delta });
             else
             {
@@ -300,9 +292,8 @@ internal sealed class ForgeProject
             .Select(chapter => chapter with { Start = Adjust(chapter.Start) }), Text.Length);
 
         List<int> AdjustCuts(List<int> cuts) => cuts.Where(cut => cut <= start || cut >= oldEnd)
-            .Select(cut => StaysBeforeEdit(cut) ? cut : cut + delta).Where(cut => cut > 0 && cut < Text.Length).Distinct().ToList();
-        int Adjust(int offset) => StaysBeforeEdit(offset) ? offset : offset >= oldEnd ? offset + delta : newEnd;
-        bool StaysBeforeEdit(int offset) => offset < start || (offset == start && !attachToPrevious);
+            .Select(cut => cut <= start ? cut : cut + delta).Where(cut => cut > 0 && cut < Text.Length).Distinct().ToList();
+        int Adjust(int offset) => offset <= start ? offset : offset >= oldEnd ? offset + delta : newEnd;
     }
 
     private static List<ProjectChapter> NormalizeChapters(IEnumerable<ProjectChapter> chapters, int length) =>
@@ -403,7 +394,6 @@ internal sealed class ForgeProject
             var fixedLength = fixedIndex < fixedSections.Length && fixedSections[fixedIndex].Start <= start &&
                 fixedSections[fixedIndex].End >= end;
             var options = FormattableString.Invariant($"{settings.Compact}|{settings.Language}|{settings.Speed:R}");
-            if (settings.RussianStress) options += "|ru-stress";
             while (start < end)
             {
                 var stop = fixedLength ? end : start + Math.Min(end - start, SegmentLengthLimit);

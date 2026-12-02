@@ -84,7 +84,7 @@ public sealed partial class MainWindow
         if (SelectedVoice is { } selected && library is not null)
         {
             var synthesis = ReadVoiceSynthesis();
-            return new(CloneModel(synthesis.Compact, synthesis.RussianStress), text, synthesis.RussianStress ? "Russian" : language,
+            return new(ModelId(VoiceClone, synthesis.Compact), text, language,
                 ReferencePath: library.SamplePath(selected), ReferenceText: ReadVoiceTranscript(), Speed: synthesis.Speed);
         }
 

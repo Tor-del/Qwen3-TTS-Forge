@@ -10,14 +10,11 @@ MODES = {
     "qwen3-tts-clone-0.6b": ("0.6B-Base", "5d83992436eae1d760afd27aff78a71d676296fc"),
 }
 MODELS = {key: PREFIX + value[0] for key, value in MODES.items()}
-RUSSIAN_STRESS = "qwen3-tts-clone-ru-stress"
-MODES[RUSSIAN_STRESS] = ("Russian Stress 1.7B", "c16b3af3db3095120efc1ebb73f6522442bcb3b1")
-MODELS[RUSSIAN_STRESS] = "siriusfreak/qwen3-tts-12hz-1.7b-ru-stress-cf"
 CUSTOM = "qwen3-tts-customvoice"
 DESIGN = "qwen3-tts-voicedesign"
 CLONE = "qwen3-tts-clone"
 CUSTOM_MODELS = {CUSTOM, CUSTOM + "-0.6b"}
-CLONE_MODELS = {CLONE, CLONE + "-0.6b", RUSSIAN_STRESS}
+CLONE_MODELS = {CLONE, CLONE + "-0.6b"}
 FILES = (
     "config.json", "generation_config.json", "merges.txt", "model.safetensors",
     "preprocessor_config.json", "tokenizer_config.json", "vocab.json",

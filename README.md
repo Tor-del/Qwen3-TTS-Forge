@@ -31,7 +31,7 @@ Forge supports Windows 10 version 2004 or later and Windows 11 (x64). It can run
 | **Voice Design** | Describe the voice you want to generate. |
 | **Voice Clone** | Record or load a 1–60 second sample. Add a transcript that matches the sample when available. |
 
-- Eight starter voices in English, Russian, and German are configured for **Qwen3-TTS Base 1.7B**. The voice library also supports compatible 0.6B models and an optional 1.7B Russian stress-mark model.
+- Eight starter voices in English, Russian, and German are configured for **Qwen3-TTS Base 1.7B**. The voice library also supports **Qwen3-TTS Base 0.6B**.
 - Import TXT, Markdown, FB2, zipped FB2 or DRM-free EPUB. Preview a book, select chapters, and use the chapter panel to navigate within Studio.
 - Assign voices to specific text ranges. Search the full voice list and pin frequently used voices to **Favorites** for quick access.
 - Preview ready segments while synthesis continues, pause and resume, regenerate individual segments, and export selected segments or an entire recording as WAV, MP3 or FLAC.
