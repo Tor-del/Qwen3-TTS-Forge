@@ -11,6 +11,7 @@ internal sealed class ProjectFiles(string path)
 
     private const int ApplicationId = 0x51334650;
     private const int MaxSegmentBytes = 32 * 1024 * 1024;
+    private static readonly string ReadSegmentSql = $"SELECT audio FROM segment WHERE key=$key AND length(audio) BETWEEN 45 AND {MaxSegmentBytes}";
     private const string Schema = """
         CREATE TABLE manifest (id INTEGER PRIMARY KEY CHECK(id=1), json TEXT NOT NULL);
         CREATE TABLE segment (key TEXT PRIMARY KEY, seconds REAL NOT NULL, audio BLOB NOT NULL);
@@ -44,13 +45,13 @@ internal sealed class ProjectFiles(string path)
         catch { db.Dispose(); throw; }
     }
 
-    public ForgeProject Read()
+    public ForgeProject Read(out bool migratedVersion)
     {
         using var db = Open();
         using var command = db.CreateCommand();
         command.CommandText = "SELECT json FROM manifest WHERE id=1";
         if (command.ExecuteScalar() is not string json) throw InvalidProject();
-        var project = ForgeProject.ReadManifest(json, out var migratedVersion);
+        var project = ForgeProject.ReadManifest(json, out migratedVersion);
         if (migratedVersion)
         {
             var ready = new HashSet<string>();
@@ -58,19 +59,26 @@ internal sealed class ProjectFiles(string path)
             using (var rows = command.ExecuteReader())
                 while (rows.Read()) ready.Add(rows.GetString(0));
             project.KeepRecordedBoundaries(ready);
-            using var transaction = db.BeginTransaction();
-            Execute(db, transaction, "UPDATE manifest SET json=$json WHERE id=1", ("$json", JsonSerializer.Serialize(project)));
-            transaction.Commit();
         }
         return project;
     }
 
-    public bool Save(ForgeProject project, VoiceLibrary? library, IReadOnlyList<SavedVoice> localVoices, bool clearAudio = false)
+    public void SaveMigratedManifest(ForgeProject project)
+    {
+        using var db = Open();
+        using var transaction = db.BeginTransaction();
+        Execute(db, transaction, "UPDATE manifest SET json=$json WHERE id=1", ("$json", JsonSerializer.Serialize(project)));
+        transaction.Commit();
+    }
+
+    public bool Save(ForgeProject project, VoiceLibrary? library, IReadOnlyList<SavedVoice> localVoices, bool clearAudio = false,
+        IReadOnlyList<(string Destination, string? Source)>? segmentKeyChanges = null)
     {
         using var db = Open(create: true);
         using var transaction = db.BeginTransaction();
         Execute(db, transaction, "INSERT OR REPLACE INTO manifest VALUES (1,$json)", ("$json", JsonSerializer.Serialize(project)));
         if (clearAudio) Execute(db, transaction, "DELETE FROM segment");
+        if (segmentKeyChanges is { Count: > 0 }) UpdateSegmentKeys(db, transaction, segmentKeyChanges);
         var included = ReadVoiceIds(db, transaction);
         var changed = false;
         if (!project.IncludeVoices)
@@ -109,6 +117,20 @@ internal sealed class ProjectFiles(string path)
         }
         transaction.Commit();
         return changed;
+    }
+
+    private static void UpdateSegmentKeys(SqliteConnection db, SqliteTransaction transaction,
+        IReadOnlyList<(string Destination, string? Source)> changes)
+    {
+        // Stage copies before deleting any destination. Repeated text can make ordinals overlap.
+        Execute(db, transaction, "CREATE TEMP TABLE moved_segment AS SELECT * FROM segment WHERE 0");
+        foreach (var (destination, source) in changes)
+            if (source is not null)
+                Execute(db, transaction, "INSERT INTO moved_segment SELECT $to,seconds,audio FROM segment WHERE key=$from",
+                    ("$to", destination), ("$from", source));
+        foreach (var (destination, _) in changes)
+            Execute(db, transaction, "DELETE FROM segment WHERE key=$key", ("$key", destination));
+        Execute(db, transaction, "INSERT INTO segment SELECT * FROM moved_segment");
     }
 
     private static HashSet<Guid> ReadVoiceIds(SqliteConnection db, SqliteTransaction transaction)
@@ -150,8 +172,24 @@ internal sealed class ProjectFiles(string path)
         return ready;
     }
 
-    public byte[] ReadSegment(string key) => ReadAudio(
-        $"SELECT audio FROM segment WHERE key=$key AND length(audio) BETWEEN 45 AND {MaxSegmentBytes}", key);
+    public byte[] ReadSegment(string key) => ReadAudio(ReadSegmentSql, key);
+
+    public WaveformPeaks?[] ReadSegmentWaveforms(string[] keys, CancellationToken token)
+    {
+        using var db = Open();
+        using var command = db.CreateCommand();
+        command.CommandText = ReadSegmentSql;
+        var key = command.Parameters.AddWithValue("$key", "");
+        var result = new WaveformPeaks?[keys.Length];
+        for (var index = 0; index < keys.Length; index++)
+        {
+            token.ThrowIfCancellationRequested();
+            key.Value = keys[index];
+            if (command.ExecuteScalar() is byte[] audio)
+                result[index] = WaveformPeaks.Read(audio);
+        }
+        return result;
+    }
 
     public byte[] ReadVoice(Guid id) => ReadAudio(
         $"SELECT audio FROM voice WHERE id=$key AND length(audio) BETWEEN 1 AND {VoiceLibrary.MaxSampleBytes}", id.ToString("N"));
@@ -219,7 +257,7 @@ internal sealed class ProjectFiles(string path)
         return true;
     }
 
-    public static void Upgrade(string path)
+    public static void Upgrade(string path, string destination)
     {
         var project = ForgeProject.ReadManifest(File.ReadAllText(path), out _);
         var originalParts = project.Parts(preferSentences: false);
@@ -227,7 +265,7 @@ internal sealed class ProjectFiles(string path)
         project.NormalizeNewlines();
         var updatedParts = project.Parts(preferSentences: false).ToDictionary(part => part.Key);
         var keys = new Dictionary<string, int>();
-        AtomicFile(path, stage =>
+        AtomicFile(destination, stage =>
         {
             var database = new ProjectFiles(stage);
             database.Save(project, null, []);

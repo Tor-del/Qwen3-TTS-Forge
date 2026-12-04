@@ -3,7 +3,6 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
-using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Input;
 using Windows.System;
 using Windows.UI.Core;
@@ -26,66 +25,109 @@ public sealed partial class MainWindow
     private int seekSequence;
     private bool playbackRequested;
     private bool playbackOpening;
-    private bool updatingProjectSeek;
     private bool selectingTimelineText;
     private (int Start, int Length)? timelineEditorSelection;
-    private bool selectingTimelineWithControl;
+    private enum TimelineTool { Pointer, Range, Hand }
+    private TimelineTool timelineTool;
+    private (uint Pointer, TimelineTool Tool, double Start, double End)? timelineDrag;
+    private (double X, double Offset) timelinePanStart;
     private readonly HashSet<int> selectedTimelineParts = [];
-    private static readonly int[] TimelineScales = [1, 2, 4, 8, 16, 32, 64, 128, 256, 512];
     private const double MaxTimelineWidth = 350_000;
-    private int timelineZoomIndex;
-    private (double Ratio, double ScreenOffset)? zoomAnchor;
+    private const double MaxTimelinePixelsPerSecond = 320;
+    private double timelineZoom = 1;
+    private double? timelineZoomOffset;
+    private double TimelineViewportWidth => TimelineViewport.ActualWidth;
+    private double TimelineWidth => TimelineViewportWidth * timelineZoom;
+    // Keep the XAML scroll extent bounded while preserving the full resolution of the time axis.
+    private double TimelineViewOffset => Math.Max(0, TimelineWidth - TimelineViewportWidth) *
+        (ProjectTimelineScroll.ScrollableWidth > 0
+            ? Math.Clamp(ProjectTimelineScroll.HorizontalOffset / ProjectTimelineScroll.ScrollableWidth, 0, 1)
+            : 0);
 
     private void ChangeTimelineZoom(object sender, RoutedEventArgs args)
     {
         if (sender is Button { Tag: string delta })
-            SetTimelineZoom(delta switch { "-1" => timelineZoomIndex - 1, "1" => timelineZoomIndex + 1, _ => 0 });
+            SetTimelineZoom(delta switch { "-1" => timelineZoom / 2, "1" => timelineZoom * 2, _ => 1 });
     }
 
-    private void SetTimelineZoom(int index)
+    private double MaxTimelineZoom => Math.Max(1, TimelineDuration * MaxTimelinePixelsPerSecond /
+        Math.Max(1, TimelineViewportWidth));
+
+    private void SetTimelineZoom(double zoom, double? centerTime = null)
     {
-        var viewport = ProjectTimelineScroll.ActualWidth;
-        var width = ProjectTimelineContent.ActualWidth;
-        var offset = ProjectTimelineScroll.HorizontalOffset;
-        if (width > 0 && viewport > 0 && TimelineDuration > 0)
-        {
-            var playhead = Math.Clamp(timelineCursor / TimelineDuration, 0, 1) * width;
-            var screenOffset = playhead - offset;
-            if (screenOffset < 0 || screenOffset > viewport) screenOffset = viewport / 2;
-            zoomAnchor = (Math.Clamp((offset + screenOffset) / width, 0, 1), screenOffset);
-        }
-        timelineZoomIndex = Math.Clamp(index, 0, TimelineScales.Length - 1);
+        var viewport = TimelineViewportWidth;
+        var width = TimelineWidth;
+        var offset = TimelineViewOffset;
+        var screenX = TimelineDuration > 0 ? timelineCursor / TimelineDuration * width - offset : 0;
+        if (screenX < 0 || screenX > viewport || centerTime.HasValue) screenX = viewport / 2;
+        var anchor = centerTime is { } time && TimelineDuration > 0 ? time / TimelineDuration :
+            width > 0 ? (offset + screenX) / width : 0;
+        timelineZoom = Math.Clamp(zoom, 1, MaxTimelineZoom);
+        timelineZoomOffset = anchor * TimelineWidth - screenX;
         UpdateTimelineWidth();
     }
 
-    private void TimelineViewportChanged(object sender, SizeChangedEventArgs args) => UpdateTimelineWidth();
+    private void ZoomToTimelineSelection(object sender, RoutedEventArgs args)
+    {
+        if (pendingProjectPlan || selectedPart < 0 || selectedPart >= projectParts.Count) return;
+        var first = selectedTimelineParts.Count > 1 ? selectedTimelineParts.Min() : selectedPart;
+        var last = selectedTimelineParts.Count > 1 ? selectedTimelineParts.Max() : selectedPart;
+        if (first < 0 || last >= projectParts.Count) return;
+        var start = timelineStops[first];
+        var end = timelineStops[last + 1];
+        SetTimelineZoom(0.84 * TimelineDuration / (end - start), (start + end) / 2);
+    }
+
+    private void TimelineViewportChanged(object sender, SizeChangedEventArgs args)
+    {
+        UpdateTimelineWidth();
+        if (TimelineTools is null || TimelineControls is null) return;
+        var compact = args.NewSize.Width < 800;
+        var row = compact ? 1 : 0;
+        if (Grid.GetRow(TimelineTools) == row) return;
+        Grid.SetRow(TimelineTools, row);
+        Grid.SetColumnSpan(TimelineTools, compact ? 3 : 1);
+        Grid.SetColumn(TimelineControls, compact ? 0 : 1);
+        Grid.SetColumnSpan(TimelineControls, compact ? 2 : 1);
+        TimelineControls.HorizontalAlignment = compact ? HorizontalAlignment.Left : HorizontalAlignment.Center;
+    }
 
     private void UpdateTimelineWidth()
     {
         if (ProjectTimelineContent is null || TimelineZoomReset is null) return;
-        var viewport = ProjectTimelineScroll.ActualWidth;
+        var viewport = TimelineViewportWidth;
         if (viewport > 0)
         {
-            var width = Math.Clamp(viewport * TimelineScales[timelineZoomIndex], viewport, Math.Max(viewport, MaxTimelineWidth));
-            if (ProjectTimelineContent.Width != width)
-                ProjectTimelineContent.Width = width;
-            else if (timelineZoomIndex == 0)
-                ProjectTimelineScroll.ChangeView(0, null, null, true);
+            timelineZoom = Math.Min(timelineZoom, MaxTimelineZoom);
+            var width = Math.Min(TimelineWidth, Math.Max(viewport, MaxTimelineWidth));
+            if (ProjectTimelineContent.Width != width) ProjectTimelineContent.Width = width;
+            else ApplyTimelineZoomOffset();
         }
         var hasParts = projectParts.Count > 0;
-        var scale = viewport > 0 ? Math.Min(TimelineScales[timelineZoomIndex], MaxTimelineWidth / viewport) : TimelineScales[timelineZoomIndex];
-        TimelineZoomReset.Content = timelineZoomIndex == 0 ? L("FitTimeline") : $"{scale:0.#}×";
-        TimelineZoomReset.IsEnabled = TimelineZoomOut.IsEnabled = hasParts && timelineZoomIndex > 0;
-        TimelineZoomIn.IsEnabled = hasParts && timelineZoomIndex < TimelineScales.Length - 1 &&
-            (viewport == 0 || viewport * TimelineScales[timelineZoomIndex] < MaxTimelineWidth);
+        TimelineZoomReset.Content = timelineZoom == 1 ? L("FitTimeline") : $"{timelineZoom:0.#}×";
+        TimelineZoomReset.IsEnabled = TimelineZoomOut.IsEnabled = hasParts && timelineZoom > 1;
+        TimelineZoomIn.IsEnabled = hasParts && timelineZoom < MaxTimelineZoom;
+        QueueTimelinePaint();
     }
 
-    private void TimelineContentChanged(object sender, SizeChangedEventArgs args)
+    private void TimelineContentChanged(object sender, SizeChangedEventArgs args) => ApplyTimelineZoomOffset();
+
+    private void ApplyTimelineZoomOffset()
     {
-        if (zoomAnchor is not { } anchor) return;
-        zoomAnchor = null;
-        var offset = timelineZoomIndex == 0 ? 0 : Math.Max(0, anchor.Ratio * args.NewSize.Width - anchor.ScreenOffset);
-        DispatcherQueue.TryEnqueue(() => ProjectTimelineScroll.ChangeView(offset, null, null, true));
+        if (timelineZoomOffset is null) return;
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            if (timelineZoomOffset is not { } offset) return;
+            timelineZoomOffset = null;
+            ScrollTimelineTo(offset);
+        });
+    }
+
+    private void ScrollTimelineTo(double offset)
+    {
+        var range = TimelineWidth - TimelineViewportWidth;
+        var fraction = range > 0 ? Math.Clamp(offset / range, 0, 1) : 0;
+        ProjectTimelineScroll.ChangeView(fraction * ProjectTimelineScroll.ScrollableWidth, null, null, true);
     }
 
     private double TimelineDuration => timelineStops[^1];
@@ -99,40 +141,20 @@ public sealed partial class MainWindow
         var oldOffset = timelineCursor - timelineStops[oldIndex];
         var wasAtEnd = timelineCursor > 0 && timelineCursor >= TimelineDuration;
         timelineStops = new double[projectParts.Count + 1];
-        if (ProjectTimeline.ColumnDefinitions.Count != projectParts.Count)
-        {
-            ProjectTimeline.Children.Clear();
-            ProjectTimeline.ColumnDefinitions.Clear();
-            for (var index = 0; index < projectParts.Count; index++)
-            {
-                ProjectTimeline.ColumnDefinitions.Add(new ColumnDefinition());
-                var section = new Border { Margin = new Thickness(0, 0, 1, 0), CornerRadius = new CornerRadius(2) };
-                Grid.SetColumn(section, index);
-                ProjectTimeline.Children.Add(section);
-            }
-        }
         for (var index = 0; index < projectParts.Count; index++)
         {
             var part = projectParts[index];
             var complete = recordedSegments.TryGetValue(part.Key, out var seconds) && double.IsFinite(seconds);
-            var current = renderingPart == part.Key;
             var duration = complete ? Math.Max(0.10, seconds) : Math.Clamp(part.Length / (13.0 * part.Settings.Speed), 0.6, 90);
             timelineStops[index + 1] = timelineStops[index] + duration;
-            ProjectTimeline.ColumnDefinitions[index].Width = new GridLength(duration, GridUnitType.Star);
-            var section = (Border)ProjectTimeline.Children[index];
-            section.Background = new SolidColorBrush(VoiceColor(part.Settings.Voice));
-            section.Opacity = complete || current || IsTimelinePartSelected(index) ? 1 : 0.32;
-            section.BorderThickness = TimelinePartOutline(index);
-            section.BorderBrush = current ? (Brush)ProjectTimeline.Resources["RenderingSegmentBrush"] :
-                new SolidColorBrush(Windows.UI.Color.FromArgb(255, 104, 151, 221));
-            section.Height = current ? 14 : 8;
         }
         ProjectPlaybackRow.Visibility = projectParts.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
         UpdateTimelineWidth();
         timelineCursor = projectParts.Count == 0 ? 0 : wasAtEnd ? TimelineDuration :
             Math.Min(timelineStops[Math.Min(oldIndex + 1, projectParts.Count)], timelineStops[Math.Min(oldIndex, projectParts.Count)] + oldOffset);
         UpdateProjectPlayback();
-        if (hoveredPart >= 0 && hoveredPart < projectParts.Count) ToolTipService.SetToolTip(ProjectSeek, DescribeSegment(hoveredPart));
+        if (hoveredPart >= 0 && hoveredPart < projectParts.Count)
+            ToolTipService.SetToolTip(ProjectTimelineContent, DescribeSegment(hoveredPart));
     }
 
     private int PartAt(double position)
@@ -143,20 +165,6 @@ public sealed partial class MainWindow
     }
 
     private bool IsTimelinePartSelected(int index) => selectedTimelineParts.Contains(index) || selectedPart == index;
-
-    private Thickness TimelinePartOutline(int index) =>
-        new(IsTimelinePartSelected(index) || projectParts[index].Key == renderingPart ? 2 : 0);
-
-    private void PaintTimelinePartSelection(int index)
-    {
-        if (index >= 0 && index < ProjectTimeline.Children.Count && index < projectParts.Count)
-        {
-            var part = projectParts[index];
-            var section = (Border)ProjectTimeline.Children[index];
-            section.BorderThickness = TimelinePartOutline(index);
-            section.Opacity = IsTimelinePartSelected(index) || part.Key == renderingPart || recordedSegments.ContainsKey(part.Key) ? 1 : 0.32;
-        }
-    }
 
     private void MarkSelectedPart(int index, bool keepSelection = false)
     {
@@ -178,7 +186,7 @@ public sealed partial class MainWindow
         try { SelectProjectText(start, length); }
         finally { selectingTimelineText = false; }
         UpdateTimelineTextPaint();
-        AutomationProperties.SetHelpText(ProjectSeek, DescribeSegment(index));
+        AutomationProperties.SetHelpText(ProjectTimelineScroll, DescribeSegment(index));
     }
 
     private void SetTimelineSelection(int index)
@@ -187,55 +195,130 @@ public sealed partial class MainWindow
     private void SetTimelineSelection(int index, int[] parts)
     {
         if (selectedPart == index && selectedTimelineParts.SetEquals(parts)) return;
-        var previous = selectedPart;
         selectedPart = index;
-        var oldSelection = selectedTimelineParts.ToArray();
         selectedTimelineParts.Clear();
         selectedTimelineParts.UnionWith(parts);
-        foreach (var old in oldSelection) PaintTimelinePartSelection(old);
-        foreach (var part in parts) PaintTimelinePartSelection(part);
-        PaintTimelinePartSelection(previous);
-        PaintTimelinePartSelection(index);
+        QueueTimelinePaint();
     }
 
     private static bool ControlSelectingTimeline =>
         InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control).HasFlag(CoreVirtualKeyStates.Down);
 
+    private double TimelineTimeAt(double x) => Math.Clamp((TimelineViewOffset + x) / TimelineWidth, 0, 1) * TimelineDuration;
+
+    private void ChangeTimelineTool(object sender, RoutedEventArgs args)
+    {
+        if (sender is not Button { Tag: string tag } || !Enum.TryParse(tag, out TimelineTool tool)) return;
+        timelineTool = tool;
+        foreach (var button in new[] { TimelinePointerTool, TimelineRangeTool, TimelineHandTool })
+        {
+            var active = ReferenceEquals(button, sender);
+            button.Style = (Style)WindowRoot.Resources[active ? "ActiveTimelineToolStyle" : "RecordingActionStyle"];
+            AutomationProperties.SetItemStatus(button, active ? L("TimelineActiveTool") : "");
+        }
+    }
+
+    private (int First, int Last) TimelineSegmentRange(double start, double end)
+    {
+        var lower = Math.Min(start, end);
+        var upper = Math.Max(start, end);
+        return (PartAt(lower), PartAt(upper > lower ? Math.BitDecrement(upper) : upper));
+    }
+
+    private void SelectTimelineRange(double start, double end)
+    {
+        var (first, last) = TimelineSegmentRange(start, end);
+        if (first == last) MarkSelectedPart(first);
+        else
+        {
+            SetTimelineSelection(first, Enumerable.Range(first, last - first + 1).ToArray());
+            MarkSelectedPart(first, keepSelection: true);
+        }
+    }
+
     private void PressTimeline(object sender, PointerRoutedEventArgs args)
     {
-        if (pendingProjectPlan || projectParts.Count == 0 || ProjectTimeline.ActualWidth <= 0 ||
-            !args.GetCurrentPoint(ProjectSeek).Properties.IsLeftButtonPressed) return;
-        var index = PartAt(Math.Clamp(args.GetCurrentPoint(ProjectTimeline).Position.X / ProjectTimeline.ActualWidth, 0, 1) * TimelineDuration);
+        if (closed || pendingProjectPlan || projectParts.Count == 0 || TimelineWidth <= 0 || timelineDrag.HasValue) return;
+        var point = args.GetCurrentPoint(TimelineViewport);
+        var tool = args.KeyModifiers.HasFlag(VirtualKeyModifiers.Shift) ? TimelineTool.Range : timelineTool;
+        if (args.Pointer.PointerDeviceType == PointerDeviceType.Touch
+                ? tool != TimelineTool.Range || !point.IsInContact
+                : !point.Properties.IsLeftButtonPressed) return;
+
+        ProjectTimelineScroll.Focus(FocusState.Pointer);
+        var time = TimelineTimeAt(point.Position.X);
         if (!args.KeyModifiers.HasFlag(VirtualKeyModifiers.Control) && !ControlSelectingTimeline)
         {
-            if (selectedTimelineParts.Count > 0 || timelineEditorSelection is null) MarkSelectedPart(index);
+            if (ProjectTimelineContent.CapturePointer(args.Pointer))
+            {
+                timelineDrag = (args.Pointer.PointerId, tool, time, time);
+                if (tool == TimelineTool.Hand) timelinePanStart = (point.Position.X, TimelineViewOffset);
+                PaintTimelineRangePreview();
+                PaintTimelinePlayhead();
+            }
+            else if (tool == TimelineTool.Range) SelectTimelineRange(time, time);
+            else if (tool == TimelineTool.Pointer) SeekProjectTo(time);
+            args.Handled = true;
             return;
         }
 
-        selectingTimelineWithControl = true;
+        var index = PartAt(time);
         if (selectedTimelineParts.Count == 0 && selectedPart >= 0) selectedTimelineParts.Add(selectedPart);
         if (!selectedTimelineParts.Remove(index)) selectedTimelineParts.Add(index);
         selectedPart = selectedTimelineParts.Contains(index) ? index : selectedTimelineParts.DefaultIfEmpty(-1).Max();
-        PaintTimelinePartSelection(index);
+        QueueTimelinePaint();
         if (selectedPart >= 0) MarkSelectedPart(selectedPart, keepSelection: true);
-        else
-        {
-            timelineEditorSelection = (projectParts[index].Start, 0);
-            selectingTimelineText = true;
-            try { SelectProjectText(projectParts[index].Start, 0); }
-            finally { selectingTimelineText = false; }
-            UpdateTimelineTextPaint();
-        }
+        else ClearTimelineSelection(index);
         UpdateProjectPlayback();
         UpdateProjectActions();
         args.Handled = true;
     }
 
+    private void ClearTimelineSelection(int index)
+    {
+        SetTimelineSelection(-1);
+        var start = projectParts[index].Start;
+        timelineEditorSelection = (start, 0);
+        selectingTimelineText = true;
+        try { SelectProjectText(start, 0); }
+        finally { selectingTimelineText = false; }
+        UpdateTimelineTextPaint();
+        AutomationProperties.SetHelpText(ProjectTimelineScroll, "");
+    }
+
+    private void TapTimeline(object sender, TappedRoutedEventArgs args)
+    {
+        if (args.PointerDeviceType != PointerDeviceType.Touch || closed || pendingProjectPlan ||
+            projectParts.Count == 0 || TimelineWidth <= 0) return;
+        var time = TimelineTimeAt(args.GetPosition(TimelineViewport).X);
+        if (timelineTool == TimelineTool.Range) SelectTimelineRange(time, time);
+        else if (timelineTool == TimelineTool.Pointer) SeekProjectTo(time);
+        args.Handled = true;
+    }
+
     private void ReleaseTimeline(object sender, PointerRoutedEventArgs args)
     {
-        if (!selectingTimelineWithControl) return;
-        selectingTimelineWithControl = false;
-        UpdateProjectPlayback();
+        if (timelineDrag is not { } drag || drag.Pointer != args.Pointer.PointerId) return;
+        timelineDrag = null;
+        ProjectTimelineContent.ReleasePointerCapture(args.Pointer);
+        PaintTimelineRangePreview();
+        if (!closed && !pendingProjectPlan && projectParts.Count > 0 && TimelineWidth > 0)
+        {
+            var x = args.GetCurrentPoint(TimelineViewport).Position.X;
+            if (drag.Tool == TimelineTool.Hand) PanTimeline(x);
+            else if (drag.Tool == TimelineTool.Range) SelectTimelineRange(drag.Start, TimelineTimeAt(x));
+            else SeekProjectTo(TimelineTimeAt(x));
+        }
+        else PaintTimelinePlayhead();
+        args.Handled = true;
+    }
+
+    private void CancelTimelineDrag(object sender, PointerRoutedEventArgs args)
+    {
+        if (timelineDrag?.Pointer != args.Pointer.PointerId) return;
+        timelineDrag = null;
+        PaintTimelineRangePreview();
+        PaintTimelinePlayhead();
     }
 
     private string DescribeSegment(int index)
@@ -248,24 +331,37 @@ public sealed partial class MainWindow
 
     private void ProjectTimelineHover(object sender, PointerRoutedEventArgs args)
     {
-        if (projectParts.Count == 0 || ProjectTimeline.ActualWidth <= 0) return;
-        var point = args.GetCurrentPoint(ProjectTimeline).Position;
-        var index = PartAt(Math.Clamp(point.X / ProjectTimeline.ActualWidth, 0, 1) * TimelineDuration);
+        if (projectParts.Count == 0 || TimelineWidth <= 0) return;
+        var x = args.GetCurrentPoint(TimelineViewport).Position.X;
+        if (timelineDrag is { } drag && drag.Pointer == args.Pointer.PointerId)
+        {
+            if (drag.Tool == TimelineTool.Hand)
+            {
+                PanTimeline(x);
+                return;
+            }
+            timelineDrag = drag with { End = TimelineTimeAt(x) };
+            if (drag.Tool == TimelineTool.Range) PaintTimelineRangePreview();
+            else PaintTimelinePlayhead();
+            return;
+        }
+        var index = PartAt(TimelineTimeAt(x));
         if (hoveredPart == index) return;
         hoveredPart = index;
-        ToolTipService.SetToolTip(ProjectSeek, DescribeSegment(index));
+        ToolTipService.SetToolTip(ProjectTimelineContent, DescribeSegment(index));
     }
+
+    private void PanTimeline(double x) => ScrollTimelineTo(timelinePanStart.Offset + timelinePanStart.X - x);
 
     private void ProjectTimelineLeave(object sender, PointerRoutedEventArgs args)
     {
         hoveredPart = -1;
-        ReleaseTimeline(sender, args);
     }
 
     private void OpenTimelineSegmentMenu(object sender, RightTappedRoutedEventArgs args)
     {
-        if (pendingProjectPlan || projectParts.Count == 0 || ProjectTimeline.ActualWidth <= 0) return;
-        var index = PartAt(Math.Clamp(args.GetPosition(ProjectTimeline).X / ProjectTimeline.ActualWidth, 0, 1) * TimelineDuration);
+        if (pendingProjectPlan || projectParts.Count == 0 || TimelineWidth <= 0) return;
+        var index = PartAt(TimelineTimeAt(args.GetPosition(TimelineViewport).X));
         var part = projectParts[index];
         if (!IsTimelinePartSelected(index))
         {
@@ -280,7 +376,7 @@ public sealed partial class MainWindow
             var current = projectParts.IndexOf(part);
             if (!pendingProjectPlan && current >= 0) StartProjectAt(timelineStops[current]);
         };
-        var regenerate = new MenuFlyoutItem { Text = L("RegenerateSegment"), Icon = new SymbolIcon(Symbol.Refresh), IsEnabled = CanRegeneratePart(part) };
+        var regenerate = new MenuFlyoutItem { Text = L(SegmentSynthesisAction(part)), Icon = new SymbolIcon(Symbol.Refresh), IsEnabled = CanRequestSegmentSynthesis(part) };
         regenerate.Click += async (_, _) => { if (projectParts.Contains(part)) await RegeneratePart(part); };
         var selection = selectedTimelineParts.Count > 1
             ? selectedTimelineParts.Order().Select(position => projectParts[position]).ToArray() : [part];
@@ -290,41 +386,75 @@ public sealed partial class MainWindow
         menu.Items.Add(play);
         menu.Items.Add(regenerate);
         menu.Items.Add(export);
-        menu.ShowAt(ProjectSeek, new FlyoutShowOptions { Position = args.GetPosition(ProjectSeek) });
+        menu.ShowAt(ProjectTimelineScroll, new FlyoutShowOptions { Position = args.GetPosition(ProjectTimelineScroll) });
         args.Handled = true;
     }
 
     private void UpdateTimelineNavigation()
     {
         var hasParts = !pendingProjectPlan && projectParts.Count > 0;
-        StartTimelineButton.IsEnabled = StartSegmentButton.IsEnabled = hasParts;
-        NextSegmentButton.IsEnabled = hasParts && PartAt(timelineCursor) + 1 < projectParts.Count;
+        StartTimelineButton.IsEnabled = StopProjectButton.IsEnabled = hasParts;
+        var current = PartAt(timelineCursor);
+        PreviousSegmentButton.IsEnabled = hasParts && current > 0;
+        NextSegmentButton.IsEnabled = hasParts && current + 1 < projectParts.Count;
+        TimelinePointerTool.IsEnabled = TimelineRangeTool.IsEnabled = TimelineHandTool.IsEnabled = hasParts;
+        TimelineZoomSelection.IsEnabled = hasParts && selectedPart >= 0 && selectedPart < projectParts.Count;
     }
 
     private void JumpOnTimeline(object sender, RoutedEventArgs args)
     {
         if (pendingProjectPlan || projectParts.Count == 0 || sender is not Button { Tag: string target }) return;
-        var index = target == "track" ? 0 : PartAt(timelineCursor) + (target == "next" ? 1 : 0);
-        if (index >= projectParts.Count) return;
-        SeekProjectTo(timelineStops[index]);
-        var offset = TimelineDuration > 0 ? timelineCursor / TimelineDuration * ProjectTimelineContent.ActualWidth : 0;
-        if (offset < ProjectTimelineScroll.HorizontalOffset || offset > ProjectTimelineScroll.HorizontalOffset + ProjectTimelineScroll.ActualWidth)
-            ProjectTimelineScroll.ChangeView(Math.Max(0, offset - 20), null, null, true);
+        var current = target == "stop" && playbackRequested && playbackIndex >= 0
+            ? playbackIndex : PartAt(CurrentTimelinePlaybackPosition());
+        var index = target switch { "track" => 0, "previous" => current - 1, "next" => current + 1, _ => current };
+        if (index < 0 || index >= projectParts.Count) return;
+        SeekProjectTo(timelineStops[index], selectSegment: target != "stop", stopPlayback: target == "stop");
+        RevealTimelineCursor();
     }
 
-    private void SeekProject(object sender, RangeBaseValueChangedEventArgs args)
+    private void RevealTimelineCursor()
     {
-        if (updatingProjectSeek || selectingTimelineWithControl || ControlSelectingTimeline ||
-            pendingProjectPlan || projectParts.Count == 0 || closed) return;
-        SeekProjectTo(args.NewValue);
+        var x = timelineCursor / TimelineDuration * TimelineWidth;
+        var offset = TimelineViewOffset;
+        if (x < offset || x > offset + TimelineViewportWidth) ScrollTimelineTo(x - 20);
     }
 
-    private void SeekProjectTo(double value)
+    private void TimelineKeyDown(object sender, KeyRoutedEventArgs args)
+    {
+        if (closed || pendingProjectPlan || projectParts.Count == 0 || TimelineWidth <= 0 ||
+            !ReferenceEquals(FocusManager.GetFocusedElement(ProjectTimelineScroll.XamlRoot), ProjectTimelineScroll)) return;
+        if (args.Key == VirtualKey.Escape && selectedPart >= 0 && selectedPart < projectParts.Count)
+            ClearTimelineSelection(selectedPart);
+        else if (args.Key == VirtualKey.Space)
+        {
+            if (!CanPlayAtCursor) return;
+            PlayProject(sender, args);
+        }
+        else
+        {
+            var step = Math.Max(0.01, TimelineDuration / TimelineWidth * 10);
+            var target = args.Key switch
+            {
+                VirtualKey.Left => timelineCursor - step,
+                VirtualKey.Right => timelineCursor + step,
+                VirtualKey.Home => 0,
+                VirtualKey.End => TimelineDuration,
+                _ => double.NaN
+            };
+            if (double.IsNaN(target)) return;
+            SeekProjectTo(target);
+            RevealTimelineCursor();
+        }
+        args.Handled = true;
+    }
+
+    private void SeekProjectTo(double value, bool selectSegment = false, bool stopPlayback = false)
     {
         timelineCursor = Math.Clamp(value, 0, TimelineDuration);
         var index = PartAt(timelineCursor);
-        MarkSelectedPart(index);
-        if (playbackRequested) StartProjectAt(timelineCursor);
+        if (selectSegment && (selectedPart != index || selectedTimelineParts.Count > 0 || timelineEditorSelection is null))
+            MarkSelectedPart(index);
+        if (playbackRequested && !stopPlayback) StartProjectAt(timelineCursor);
         else ReleaseProjectMedia();
         UpdateProjectPlayback();
         UpdateProjectActions();
@@ -424,24 +554,34 @@ public sealed partial class MainWindow
 
     private void UpdateProjectPlayback()
     {
-        if (ProjectSeek is null) return;
-        if (playbackRequested && !playbackOpening && playbackIndex >= 0 && playbackIndex < projectParts.Count &&
-            projectPlayer?.PlaybackSession is { PlaybackState: MediaPlaybackState.Playing } session)
-            timelineCursor = Math.Min(timelineStops[playbackIndex + 1], timelineStops[playbackIndex] + session.Position.TotalSeconds);
-        updatingProjectSeek = true;
-        ProjectSeek.Maximum = Math.Max(0.01, TimelineDuration);
-        ProjectSeek.Value = Math.Clamp(timelineCursor, 0, ProjectSeek.Maximum);
-        updatingProjectSeek = false;
+        if (TimelinePlayhead is null) return;
+        timelineCursor = CurrentTimelinePlaybackPosition();
+        SyncTimelineCursorTimer();
+        PaintTimelinePlayhead();
+        var playingPart = playbackRequested ? playbackIndex : -1;
+        if (timelinePlayingPart != playingPart)
+        {
+            timelinePlayingPart = playingPart;
+            QueueTimelinePaint();
+        }
         var estimated = AllProjectPartsReady ? "" : "≈ ";
-        ProjectPlaybackTime.Text = $"{ClockTime(TimeSpan.FromSeconds(timelineCursor))} / {estimated}{ClockTime(TimeSpan.FromSeconds(TimelineDuration))}";
+        var time = $"{ClockTime(TimeSpan.FromSeconds(timelineCursor))} / {estimated}{ClockTime(TimeSpan.FromSeconds(TimelineDuration))}";
+        if (ProjectPlaybackTime.Text != time) ProjectPlaybackTime.Text = time;
         UpdateTimelineNavigation();
-        var glyph = playbackRequested ? "\uE769" : "\uE768";
-        if ((string)PlayProjectButton.Content == glyph) return;
-        PlayProjectButton.Content = glyph;
+        var pauseVisibility = playbackRequested ? Visibility.Visible : Visibility.Collapsed;
+        if (PauseProjectIcon.Visibility == pauseVisibility) return;
+        PauseProjectIcon.Visibility = pauseVisibility;
+        PlayProjectIcon.Visibility = playbackRequested ? Visibility.Collapsed : Visibility.Visible;
         var title = L(playbackRequested ? "PauseRecording" : "PlayProject");
         ToolTipService.SetToolTip(PlayProjectButton, title);
         AutomationProperties.SetName(PlayProjectButton, title);
     }
+
+    private double CurrentTimelinePlaybackPosition() =>
+        playbackRequested && !playbackOpening && playbackIndex >= 0 && playbackIndex + 1 < timelineStops.Length &&
+        projectPlayer?.PlaybackSession is { PlaybackState: MediaPlaybackState.Playing } session
+            ? Math.Min(timelineStops[playbackIndex + 1], timelineStops[playbackIndex] + session.Position.TotalSeconds)
+            : timelineCursor;
 
     private void ReleaseProjectMedia()
     {

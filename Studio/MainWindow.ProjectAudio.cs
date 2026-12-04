@@ -24,11 +24,69 @@ public sealed partial class MainWindow
     private TimeSpan? segmentStartedAt;
     private (double QueueSeconds, double CurrentSeconds)? projectEstimate;
     private bool confirmingProjectCancel;
+    private bool confirmingProjectRestart;
+    private bool resettingProjectAudio;
+    private TaskCompletionSource? projectExportFinished;
     private string? renderingPart;
     private int readyPartCount;
     private bool AllProjectPartsReady => projectParts.Count > 0 && readyPartCount == projectParts.Count;
     private bool CanRenderProject => !AllProjectPartsReady && projectParts.Count > 0 &&
         projectParts.All(part => recordedSegments.ContainsKey(part.Key) || FindProjectVoice(part.Settings.Voice) is not null);
+    private bool CanRequestProjectRegeneration => ProjectEditable && !pendingProjectPlan && !confirmingProjectRestart &&
+        AllProjectPartsReady;
+
+    private void ProjectActionBarSizeChanged(object sender, SizeChangedEventArgs args)
+    {
+        if (ProjectCommands is null) return;
+        var compact = args.NewSize.Width < 720;
+        Grid.SetRow(ProjectCommands, compact ? 1 : 0);
+        Grid.SetColumn(ProjectCommands, compact ? 0 : 2);
+        Grid.SetColumnSpan(ProjectCommands, compact ? 3 : 1);
+    }
+
+    private void UpdateProjectAudioActions()
+    {
+        var studio = (Navigation.SelectedItem as PivotItem) == StudioTab && project is not null;
+        var complete = AllProjectPartsReady;
+        SpeakButton.Visibility = renderingProject && canPauseProject || studio && !renderingProject && !complete
+            ? Visibility.Visible : Visibility.Collapsed;
+        SpeakButton.IsEnabled = renderingProject
+            ? canPauseProject && !confirmingProjectCancel && activeJob is { IsCancellationRequested: false }
+            : ready && ProjectEditable && !pendingProjectPlan && CanRenderProject;
+        var action = renderingProject ? projectPause is null ? "PauseSynthesis" : "ResumeSynthesis" :
+            readyPartCount > 0 ? "ContinueSynthesis" : "Generate";
+        SpeakButtonText.Text = L(action);
+        SpeakButtonIcon.Glyph = action switch { "PauseSynthesis" => "\uE769", "Generate" => "\uE189", _ => "\uE768" };
+        AutomationProperties.SetName(SpeakButton, SpeakButtonText.Text);
+
+        RegenerateSegmentButton.Visibility = studio && projectParts.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        RegenerateProjectButton.Visibility = studio && complete && !renderingProject ? Visibility.Visible : Visibility.Collapsed;
+        RegenerateProjectButton.IsEnabled = CanRequestProjectRegeneration;
+
+        ExportProjectButton.Visibility = studio && readyPartCount > 0 && !resettingProjectAudio ? Visibility.Visible : Visibility.Collapsed;
+        ExportProjectButton.IsEnabled = CanExportProjectAudio;
+        ExportProjectText.Text = L(complete ? "ExportSynthesis" : "ExportReadySegments");
+        AutomationProperties.SetName(ExportProjectButton, ExportProjectText.Text);
+        var exportStyle = (Style)WindowRoot.Resources[complete && !renderingProject ? "PrimaryProjectActionStyle" : "SecondaryProjectActionStyle"];
+        if (ExportProjectButton.Style != exportStyle) ExportProjectButton.Style = exportStyle;
+    }
+
+    private void UpdateSegmentSynthesisAction()
+    {
+        var selected = SegmentSynthesisTarget;
+        RegenerateSegmentButton.IsEnabled = selected is not null && CanRequestSegmentSynthesis(selected);
+        var action = selected is null ? "RegenerateSegment" : SegmentSynthesisAction(selected);
+        RegenerateSegmentText.Text = L(action);
+        RegenerateSegmentIcon.Glyph = action == "GenerateSegment" ? "\uE189" : "\uE72C";
+        AutomationProperties.SetName(RegenerateSegmentButton, RegenerateSegmentText.Text);
+        ToolTipService.SetToolTip(RegenerateSegmentButton, selected is null ? L("ChooseSegmentForSynthesis") : RegenerateSegmentText.Text);
+    }
+
+    private SpeechPart? SegmentSynthesisTarget => projectParts.Count == 0 || selectedTimelineParts.Count > 1
+        ? null : SelectedPart ?? projectParts[PartAt(timelineCursor)];
+
+    private string SegmentSynthesisAction(SpeechPart part) =>
+        recordedSegments.ContainsKey(part.Key) ? "RegenerateSegment" : "GenerateSegment";
 
     private void RefreshProjectAudio()
     {
@@ -202,16 +260,27 @@ public sealed partial class MainWindow
 
     private async void RegenerateSegment(object sender, RoutedEventArgs args)
     {
-        if (SelectedPart is { } target) await RegeneratePart(target);
+        if (SegmentSynthesisTarget is { } target) await RegeneratePart(target);
     }
 
-    private bool CanRegeneratePart(SpeechPart part) => ready && !pendingProjectPlan && !confirmingProjectCancel &&
-        FindProjectVoice(part.Settings.Voice) is not null &&
-        (ProjectEditable || renderingProject && canPauseProject && activeJob is { IsCancellationRequested: false });
+    private bool CanRequestSegmentSynthesis(SpeechPart part) => !pendingProjectPlan && !confirmingProjectCancel && !confirmingProjectRestart &&
+        (ProjectEditable || renderingProject && canPauseProject && renderingPart != part.Key &&
+            activeJob is { IsCancellationRequested: false });
 
     private async Task RegeneratePart(SpeechPart target)
     {
-        if (!CanRegeneratePart(target)) return;
+        if (!CanRequestSegmentSynthesis(target)) return;
+        if (FindProjectVoice(target.Settings.Voice) is null)
+        {
+            MarkSelectedPart(projectParts.IndexOf(target));
+            ShowError(L("RegenerationVoiceRequired"));
+            return;
+        }
+        if (!ready)
+        {
+            ShowError(L("RegenerationEngineRequired"));
+            return;
+        }
         if (pendingSegments is not { } queue) { await RenderProject(target); return; }
         var index = renderingPart is null ? 0 : 1;
         var existing = queue.FindIndex(index, part => part.Key == target.Key);
@@ -222,9 +291,9 @@ public sealed partial class MainWindow
         RebuildTimeline();
     }
 
-    private async Task CancelProjectAndClear()
+    private async void ClearProjectAudio(object sender, RoutedEventArgs args)
     {
-        if (projectDatabase is not { } database || (!renderingProject && !CanClearProjectAudio) || confirmingProjectCancel) return;
+        if (projectDatabase is not { } database || !CanRequestProjectClear) return;
         var active = renderingProject;
         confirmingProjectCancel = true;
         UpdateActions();
@@ -247,12 +316,8 @@ public sealed partial class MainWindow
                 await ended.Task;
             }
             if (closed) return;
-            ReleaseProjectMedia();
-            await Task.Run(database.ClearSegments);
+            await ClearRecordedProjectAudio(database);
             if (closed) return;
-            recordedSegments.Clear();
-            timelineCursor = 0;
-            RefreshProjectAudio();
             JobStatus.Text = L(active ? "ProjectSynthesisCleared" : "ProjectAudioCleared");
         }
         catch (Exception error) { if (!closed) ShowError(error.Message); }
@@ -263,10 +328,75 @@ public sealed partial class MainWindow
         }
     }
 
-    private async Task RenderProject(SpeechPart? regenerate = null)
+    private async Task ClearRecordedProjectAudio(ProjectFiles database)
+    {
+        ReleaseProjectMedia();
+        await Task.Run(database.ClearSegments);
+        if (closed) return;
+        recordedSegments.Clear();
+        ResetTimelineWaveforms();
+        timelineCursor = 0;
+        RefreshProjectAudio();
+    }
+
+    private async void RegenerateProject(object sender, RoutedEventArgs args)
+    {
+        if (!CanRequestProjectRegeneration || projectDatabase is not { } database) return;
+        var missingVoice = FirstSegmentWithoutSynthesisVoice();
+        var blocker = RegenerationBlocker(missingVoice);
+        confirmingProjectRestart = true;
+        UpdateActions();
+        ContentDialogResult result;
+        try
+        {
+            var prompt = L("RegenerateProjectPrompt");
+            if (blocker is not null) prompt += $"\n\n{blocker}";
+            var dialog = CreateDialog("RegenerateProjectTitle", prompt, "RegenerateProject", "Cancel");
+            dialog.DefaultButton = ContentDialogButton.Close;
+            dialog.PrimaryButtonStyle = (Style)WindowRoot.Resources["DestructivePrimaryButtonStyle"];
+            dialog.IsPrimaryButtonEnabled = blocker is null;
+            if (missingVoice >= 0) dialog.SecondaryButtonText = L("FindMissingVoiceSegment");
+            AutomationProperties.SetAutomationId(dialog, "RegenerateProjectDialog");
+            result = await dialog.ShowAsync();
+        }
+        catch (Exception error)
+        {
+            if (!closed) ShowError(error.Message);
+            return;
+        }
+        finally
+        {
+            confirmingProjectRestart = false;
+            if (!closed) UpdateActions();
+        }
+        if (closed || projectDatabase != database || !CanRequestProjectRegeneration) return;
+        if (result == ContentDialogResult.Secondary)
+        {
+            MarkSelectedPart(FirstSegmentWithoutSynthesisVoice());
+            return;
+        }
+        if (result != ContentDialogResult.Primary) return;
+        if (RegenerationBlocker(FirstSegmentWithoutSynthesisVoice()) is { } currentBlocker)
+            ShowError(currentBlocker);
+        else await RenderProject(restart: true);
+    }
+
+    private int FirstSegmentWithoutSynthesisVoice() => projectParts.FindIndex(part => FindProjectVoice(part.Settings.Voice) is null);
+
+    private string? RegenerationBlocker(int missingVoice)
+    {
+        if (missingVoice >= 0) return L("RegenerationVoiceRequired");
+        if (!ready) return L("RegenerationEngineRequired");
+        return projectParts.Any(part => checkpoints.TryGetValue(ModelId(VoiceClone, part.Settings.Compact), out var source) && source is null)
+            ? L("RegenerationModelsRequired") : null;
+    }
+
+    private async Task RenderProject(SpeechPart? regenerate = null, bool restart = false)
     {
         if (!ready || !ProjectEditable || pendingProjectPlan || project is null || projectDatabase is null || !SaveProjectChanges()) return;
-        List<SpeechPart> pending = regenerate is null ? projectParts.Where(part => !recordedSegments.ContainsKey(part.Key)).ToList() : [regenerate];
+        var wasComplete = AllProjectPartsReady;
+        List<SpeechPart> pending = regenerate is not null ? [regenerate] :
+            restart ? [..projectParts] : projectParts.Where(part => !recordedSegments.ContainsKey(part.Key)).ToList();
         if (pending.Count == 0) return;
         if (pending.Any(part => FindProjectVoice(part.Settings.Voice) is null))
         {
@@ -278,7 +408,8 @@ public sealed partial class MainWindow
         var token = cancellation.Token;
         activeJob = cancellation;
         renderingProject = true;
-        canPauseProject = true;
+        canPauseProject = !restart;
+        resettingProjectAudio = restart;
         pendingSegments = pending;
         recentSegmentTimings.Clear();
         projectEstimate = null;
@@ -290,6 +421,15 @@ public sealed partial class MainWindow
         SpeechRecording? completed = null;
         try
         {
+            if (restart)
+            {
+                JobStatus.Text = L("PreparingRegeneration");
+                await ClearRecordedProjectAudio(database);
+                if (closed) return;
+                resettingProjectAudio = false;
+                canPauseProject = true;
+                UpdateActions();
+            }
             string? reference = null;
             Guid? lastVoice = null;
             while (true)
@@ -307,6 +447,7 @@ public sealed partial class MainWindow
                 JobStatus.Text = L("RenderingSegment", rendered + 1, total, voice.Name);
                 renderingPart = part.Key;
                 RebuildTimeline();
+                UpdateSegmentSynthesisAction();
                 var startedAt = jobClock.Elapsed;
                 segmentStartedAt = startedAt;
                 try
@@ -323,13 +464,14 @@ public sealed partial class MainWindow
                     var audio = await RenderPart(part, voice, reference!, segmentToken);
                     segmentToken.ThrowIfCancellationRequested();
                     if (audio is null) return;
-                    var duration = await Task.Run(() =>
+                    var (duration, peaks) = await Task.Run(() =>
                     {
                         segmentToken.ThrowIfCancellationRequested();
-                        return database.AddSegment(part.Key, audio);
+                        return (database.AddSegment(part.Key, audio), WaveformPeaks.Read(audio));
                     }, segmentToken);
                     if (closed) return;
                     recordedSegments[part.Key] = duration;
+                    ReplaceTimelineWaveform(part.Key, peaks);
                     pending.RemoveAt(0);
                     RecordSegmentTiming(part, jobClock.Elapsed - startedAt);
                 }
@@ -349,7 +491,8 @@ public sealed partial class MainWindow
             pendingSegments = null;
             UpdateProjectEstimate();
             UpdateActions();
-            if (AllProjectPartsReady && history is not null)
+            var completedTrack = AllProjectPartsReady && (regenerate is null || !wasComplete);
+            if (completedTrack && history is not null)
             {
                 JobStatus.Text = L("Encoding");
                 Progress.IsIndeterminate = true;
@@ -364,7 +507,7 @@ public sealed partial class MainWindow
                 }
                 finally { File.Delete(output); }
             }
-            JobStatus.Text = L(AllProjectPartsReady ? "AudioReady" : "SegmentGenerated");
+            JobStatus.Text = L(completedTrack ? "AudioReady" : "SegmentGenerated");
         }
         catch (Exception error) when (error is OperationCanceledException || token.IsCancellationRequested)
         {
@@ -384,6 +527,7 @@ public sealed partial class MainWindow
             renderingPart = null;
             renderingProject = false;
             canPauseProject = false;
+            resettingProjectAudio = false;
             projectPause = null;
             pendingSegments = null;
             segmentStartedAt = null;
@@ -400,11 +544,17 @@ public sealed partial class MainWindow
         {
             try
             {
+                while (projectExportFinished is { } export) await export.Task;
+                if (closed || projectDatabase != database || !AllProjectPartsReady || confirmingProjectCancel || renderingProject) return;
                 var dialog = CreateDialog("SpeechCompletedTitle", L("SpeechCompletedMessage", ClockTime(completed.GenerationTime)),
                     "Listen", "CloseDialog");
+                dialog.SecondaryButtonText = L("ExportProjectAudio");
+                dialog.IsSecondaryButtonEnabled = CanExportProjectAudio;
                 AutomationProperties.SetAutomationId(dialog, "SpeechCompletedDialog");
-                if (await dialog.ShowAsync() == ContentDialogResult.Primary && !closed)
-                    StartProjectAt(0);
+                var result = await dialog.ShowAsync();
+                if (closed || projectDatabase != database) return;
+                if (result == ContentDialogResult.Primary) StartProjectAt(0);
+                else if (result == ContentDialogResult.Secondary) await ExportProjectAudio();
             }
             catch (Exception error) { if (!closed) ShowError(error.Message); }
         }
@@ -465,21 +615,31 @@ public sealed partial class MainWindow
         return await CheckSpeechResponse(response, token) ? await response.Content.ReadAsByteArrayAsync(token) : null;
     }
 
-    private bool CanClearProjectAudio => ProjectEditable && !pendingProjectPlan && readyPartCount > 0;
+    private bool CanRequestProjectClear => !choosingFile && !confirmingProjectCancel && !confirmingProjectRestart && !resettingProjectAudio &&
+        (renderingProject ? activeJob is { IsCancellationRequested: false } : ProjectEditable && !pendingProjectPlan && readyPartCount > 0);
 
-    private bool CanExportProjectAudio => ProjectEditable && !pendingProjectPlan && AllProjectPartsReady && paths?.Ffmpeg is not null;
+    private bool CanExportRecordedAudio => !pendingProjectPlan && !confirmingProjectRestart && paths?.Ffmpeg is not null &&
+        (ProjectEditable || renderingProject && canPauseProject && !choosingFile && !confirmingProjectCancel &&
+            activeJob is { IsCancellationRequested: false });
 
-    private bool CanExportSegments(IReadOnlyList<SpeechPart> segments) => ProjectEditable && !pendingProjectPlan && paths?.Ffmpeg is not null &&
+    private bool CanExportProjectAudio => readyPartCount > 0 && CanExportRecordedAudio;
+
+    private bool CanExportSegments(IReadOnlyList<SpeechPart> segments) => CanExportRecordedAudio &&
         segments.Count > 0 && segments.All(part => projectParts.Contains(part) && recordedSegments.ContainsKey(part.Key));
+
+    private async void ExportProject(object sender, RoutedEventArgs args) => await ExportProjectAudio();
 
     private async Task ExportProjectAudio(IReadOnlyList<SpeechPart>? segments = null)
     {
         if (!(segments is null ? CanExportProjectAudio : CanExportSegments(segments)) ||
             projectDatabase is not { } database || project is null) return;
-        var parts = segments?.ToArray() ?? projectParts.ToArray();
-        var name = segments is null ? project.Title : segments.Count == 1
-            ? L("SegmentExportName", project.Title, projectParts.IndexOf(segments[0]) + 1)
-            : L("SelectedSegmentsExportName", project.Title);
+        var parts = segments?.ToArray() ?? projectParts.Where(part => recordedSegments.ContainsKey(part.Key)).ToArray();
+        var name = segments is null
+            ? parts.Length == projectParts.Count ? project.Title : L("PartialProjectExportName", project.Title)
+            : segments.Count == 1 ? L("SegmentExportName", project.Title, projectParts.IndexOf(segments[0]) + 1)
+                : L("SelectedSegmentsExportName", project.Title);
+        var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        projectExportFinished = finished;
         choosingFile = true;
         UpdateActions();
         try
@@ -494,17 +654,23 @@ public sealed partial class MainWindow
             var stage = path + $".{Guid.NewGuid():N}" + Path.GetExtension(path);
             try
             {
-                JobStatus.Text = L("Encoding");
+                if (!renderingProject) JobStatus.Text = L("Encoding");
                 await JoinProjectAudio(database, parts, stage, lifetime.Token);
                 if (closed) return;
                 File.Move(stage, path, overwrite: true);
-                JobStatus.Text = L("SavedAs", target.Name);
+                if (!renderingProject) JobStatus.Text = L("SavedAs", target.Name);
             }
             finally { File.Delete(stage); }
         }
         catch (OperationCanceledException) when (closed) { }
         catch (Exception error) { if (!closed) ShowError(error.Message); }
-        finally { choosingFile = false; if (!closed) UpdateActions(); }
+        finally
+        {
+            choosingFile = false;
+            projectExportFinished = null;
+            finished.TrySetResult();
+            if (!closed) UpdateActions();
+        }
     }
 
     private async Task JoinProjectAudio(ProjectFiles database, IReadOnlyList<SpeechPart> parts, string destination, CancellationToken token)

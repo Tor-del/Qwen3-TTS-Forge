@@ -30,7 +30,8 @@ internal static class VoiceArchive
         finally { File.Delete(stage); }
     }
 
-    public static async Task<SavedVoice?> Import(string path, VoiceLibrary library, Func<string, Task<bool>> confirm, CancellationToken token)
+    public static async Task<SavedVoice?> Import(string path, VoiceLibrary library, Func<string, Task<bool>> confirm,
+        CancellationToken token, Guid? expectedSourceId = null)
     {
         using var source = File.OpenRead(path);
         if (source.Length > VoiceLibrary.MaxSampleBytes + 131072) throw new InvalidDataException(L("InvalidVoiceArchive"));
@@ -47,6 +48,8 @@ internal static class VoiceArchive
             || !VoiceLibrary.AudioExtensions.Contains(manifest.Extension, StringComparer.OrdinalIgnoreCase)
             || manifest.Transcript?.Length > 12000 || manifest.Description?.Length > 4000 || manifest.Synthesis is { IsValid: false })
             throw new InvalidDataException(L("InvalidVoiceArchive"));
+        if (expectedSourceId is { } id && manifest.SourceId != id)
+            throw new InvalidDataException(L("MissingVoiceWrongArchive"));
         if (!await confirm(manifest.Name)) return null;
         await using var recording = audio.Open();
         return await library.CreateAsync(manifest.Name.Trim(), manifest.Transcript ?? "", manifest.Extension,

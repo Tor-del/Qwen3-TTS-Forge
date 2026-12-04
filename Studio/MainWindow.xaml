@@ -29,6 +29,17 @@
             <Setter Property="Height" Value="34" />
             <Setter Property="Padding" Value="0" />
         </Style>
+        <Style x:Key="PrimaryProjectActionStyle" TargetType="Button" BasedOn="{StaticResource AccentButtonStyle}" />
+        <Style x:Key="SecondaryProjectActionStyle" TargetType="Button" />
+        <Style x:Key="TimelineTransportIconStyle" TargetType="Path">
+            <Setter Property="StrokeThickness" Value="1.25" />
+            <Setter Property="StrokeLineJoin" Value="Round" />
+        </Style>
+        <Style x:Key="ActiveTimelineToolStyle" TargetType="Button" BasedOn="{StaticResource RecordingActionStyle}">
+            <Setter Property="Background" Value="{ThemeResource SubtleFillColorSecondaryBrush}" />
+            <Setter Property="BorderBrush" Value="{ThemeResource ControlStrokeColorDefaultBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+        </Style>
         <Style x:Key="CurrentStudioVoiceStyle" TargetType="Button" BasedOn="{StaticResource AccentButtonStyle}" />
         <Style x:Key="ChapterNavigationButtonStyle" TargetType="Button" BasedOn="{StaticResource SubtleButtonStyle}">
             <Setter Property="HorizontalAlignment" Value="Stretch" />
@@ -107,13 +118,20 @@
                                         ToolTipService.ToolTip="{StaticResource ProjectOptions}" AutomationProperties.Name="{StaticResource ProjectOptions}">
                                     <Button.Flyout>
                                         <MenuFlyout>
-                                            <MenuFlyoutItem Text="{StaticResource NewProject}" Click="NewProject"><MenuFlyoutItem.Icon><SymbolIcon Symbol="Page" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
-                                            <MenuFlyoutItem Text="{StaticResource OpenProject}" Click="OpenProject"><MenuFlyoutItem.Icon><SymbolIcon Symbol="OpenFile" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
-                                            <MenuFlyoutItem Text="{StaticResource SaveProject}" Click="SaveProject"><MenuFlyoutItem.Icon><SymbolIcon Symbol="Save" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
-                                            <MenuFlyoutItem Text="{StaticResource SaveProjectAs}" Click="SaveProjectAs"><MenuFlyoutItem.Icon><SymbolIcon Symbol="SaveLocal" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
-                                            <MenuFlyoutItem Text="{StaticResource OpenProjectFolder}" Click="OpenProjectFolder"><MenuFlyoutItem.Icon><SymbolIcon Symbol="Folder" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
+                                            <MenuFlyoutItem x:Name="ProjectNewItem" Text="{StaticResource NewProject}" Click="NewProject"><MenuFlyoutItem.Icon><SymbolIcon Symbol="Page" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
+                                            <MenuFlyoutItem x:Name="ProjectOpenItem" Text="{StaticResource OpenProject}" Click="OpenProject"><MenuFlyoutItem.Icon><SymbolIcon Symbol="OpenFile" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
+                                            <MenuFlyoutItem x:Name="ProjectSaveItem" Text="{StaticResource SaveProject}" Click="SaveProject"><MenuFlyoutItem.Icon><SymbolIcon Symbol="Save" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
+                                            <MenuFlyoutItem x:Name="ProjectSaveAsItem" Text="{StaticResource SaveProjectAs}" Click="SaveProjectAs"><MenuFlyoutItem.Icon><SymbolIcon Symbol="SaveLocal" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
+                                            <MenuFlyoutItem x:Name="ProjectFolderItem" Text="{StaticResource OpenProjectFolder}" Click="OpenProjectFolder"><MenuFlyoutItem.Icon><SymbolIcon Symbol="Folder" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
                                             <MenuFlyoutItem x:Name="ImportProjectTextItem" Text="{StaticResource ImportProjectText}" Click="ImportText">
                                                 <MenuFlyoutItem.Icon><SymbolIcon Symbol="Import" /></MenuFlyoutItem.Icon>
+                                            </MenuFlyoutItem>
+                                            <MenuFlyoutSeparator />
+                                            <MenuFlyoutItem x:Name="ProjectRecalculateItem" Text="{StaticResource RecalculateSegments}" Click="RecalculateProjectSegments">
+                                                <MenuFlyoutItem.Icon><SymbolIcon Symbol="Refresh" /></MenuFlyoutItem.Icon>
+                                            </MenuFlyoutItem>
+                                            <MenuFlyoutItem x:Name="ProjectClearAudioItem" Text="{StaticResource ClearAudio}" Click="ClearProjectAudio">
+                                                <MenuFlyoutItem.Icon><SymbolIcon Symbol="Delete" /></MenuFlyoutItem.Icon>
                                             </MenuFlyoutItem>
                                             <MenuFlyoutSeparator />
                                             <ToggleMenuFlyoutItem x:Name="IncludeProjectVoices" Text="{StaticResource IncludeProjectVoices}"
@@ -217,12 +235,17 @@
                                     </StackPanel>
                                 </Button>
                             </StackPanel>
-                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2">
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                              <StackPanel Orientation="Horizontal" Spacing="2">
                                 <Button x:Name="ToggleTextSearchButton" Content="&#xE721;" FontFamily="Segoe Fluent Icons" Style="{StaticResource RecordingActionStyle}"
-                                        KeyboardAcceleratorPlacementMode="Hidden" AutomationProperties.Name="{StaticResource FindText}" Click="ToggleTextSearch" />
+                                        KeyboardAcceleratorPlacementMode="Hidden" ToolTipService.ToolTip="{StaticResource FindText}"
+                                        AutomationProperties.Name="{StaticResource FindText}" Click="ToggleTextSearch" />
                                 <Button x:Name="ChaptersButton" Style="{StaticResource RecordingActionStyle}" Visibility="Collapsed"
                                         AutomationProperties.Name="{StaticResource ProjectChapters}" ToolTipService.ToolTip="{StaticResource ProjectChapters}"
                                         Click="ToggleChapters"><SymbolIcon Symbol="List" /></Button>
+                              </StackPanel>
+                              <Border Width="1" Height="18" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+                              <StackPanel Orientation="Horizontal" Spacing="2">
                                 <Button x:Name="MergeSegmentsButton" Style="{StaticResource RecordingActionStyle}"
                                         ToolTipService.ToolTip="{StaticResource EditorMergeSegments}" AutomationProperties.Name="{StaticResource EditorMergeSegments}"
                                         Click="MergeEditorSegments" IsEnabled="False">
@@ -237,12 +260,16 @@
                                           Stroke="{Binding Foreground, ElementName=SplitSegmentButton}"
                                           Data="M2,6 L6,6 L6,12 L2,12 Z M12,6 L16,6 L16,12 L12,12 Z M9,2 L9,16" />
                                 </Button>
+                              </StackPanel>
+                              <Border Width="1" Height="18" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+                              <StackPanel Orientation="Horizontal" Spacing="2">
                                 <Button x:Name="EditorZoomOut" Content="&#xE71F;" FontFamily="Segoe Fluent Icons" Style="{StaticResource RecordingActionStyle}"
                                         ToolTipService.ToolTip="{StaticResource EditorZoomOut}" AutomationProperties.Name="{StaticResource EditorZoomOut}" Click="ChangeEditorZoom" Tag="-1" />
                                 <Button x:Name="EditorZoomReset" Content="100%" Style="{StaticResource SubtleButtonStyle}"
                                         ToolTipService.ToolTip="{StaticResource EditorZoomReset}" AutomationProperties.Name="{StaticResource EditorZoomReset}" Click="ChangeEditorZoom" Tag="0" />
                                 <Button x:Name="EditorZoomIn" Content="&#xE710;" FontFamily="Segoe Fluent Icons" Style="{StaticResource RecordingActionStyle}"
                                         ToolTipService.ToolTip="{StaticResource EditorZoomIn}" AutomationProperties.Name="{StaticResource EditorZoomIn}" Click="ChangeEditorZoom" Tag="1" />
+                              </StackPanel>
                             </StackPanel>
                         </Grid>
                     </Grid>
@@ -727,69 +754,128 @@
                         <Button x:Name="SelectUnassignedButton" Content="{StaticResource SelectUnassigned}" Click="SelectUnassignedText" />
                     </InfoBar.ActionButton>
                 </InfoBar>
-                <Grid ColumnSpacing="10">
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                    <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-                        <TextBlock Text="{StaticResource ProjectRecording}" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                        <TextBlock x:Name="ProjectProgress" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                    </StackPanel>
-                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
-                        <Button x:Name="RecalculateSegmentsButton" Content="{StaticResource RecalculateSegments}"
-                                Style="{StaticResource SubtleButtonStyle}" Click="RecalculateProjectSegments" />
-                        <Border Width="1" Height="18" Margin="4,0" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
-                        <Button x:Name="TimelineZoomOut" Content="&#xE71F;" FontFamily="Segoe Fluent Icons" Style="{StaticResource RecordingActionStyle}"
-                                ToolTipService.ToolTip="{StaticResource TimelineZoomOut}" AutomationProperties.Name="{StaticResource TimelineZoomOut}" Click="ChangeTimelineZoom" Tag="-1" />
-                        <Button x:Name="TimelineZoomReset" Content="{StaticResource FitTimeline}" Style="{StaticResource SubtleButtonStyle}"
-                                ToolTipService.ToolTip="{StaticResource FitTimeline}" AutomationProperties.Name="{StaticResource FitTimeline}" Click="ChangeTimelineZoom" Tag="0" />
-                        <Button x:Name="TimelineZoomIn" Content="&#xE8A3;" FontFamily="Segoe Fluent Icons" Style="{StaticResource RecordingActionStyle}"
-                                ToolTipService.ToolTip="{StaticResource TimelineZoomIn}" AutomationProperties.Name="{StaticResource TimelineZoomIn}" Click="ChangeTimelineZoom" Tag="1" />
-                        <Border Width="1" Height="18" Margin="4,0" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
-                        <Button x:Name="StartTimelineButton" Content="&#xE892;" FontFamily="Segoe Fluent Icons" Style="{StaticResource RecordingActionStyle}" Tag="track"
-                                ToolTipService.ToolTip="{StaticResource StartTimeline}" AutomationProperties.Name="{StaticResource StartTimeline}" Click="JumpOnTimeline" />
-                        <Button x:Name="StartSegmentButton" Content="&#xEB9E;" FontFamily="Segoe Fluent Icons" Style="{StaticResource RecordingActionStyle}" Tag="segment"
-                                ToolTipService.ToolTip="{StaticResource StartSegment}" AutomationProperties.Name="{StaticResource StartSegment}" Click="JumpOnTimeline" />
-                        <Button x:Name="PlayProjectButton" Content="&#xE768;" FontFamily="Segoe Fluent Icons" Style="{StaticResource SubtleButtonStyle}"
-                                ToolTipService.ToolTip="{StaticResource PlayProject}" AutomationProperties.Name="{StaticResource PlayProject}" Click="PlayProject" />
-                        <Button x:Name="NextSegmentButton" Content="&#xEB9D;" FontFamily="Segoe Fluent Icons" Style="{StaticResource RecordingActionStyle}" Tag="next"
-                                ToolTipService.ToolTip="{StaticResource NextSegment}" AutomationProperties.Name="{StaticResource NextSegment}" Click="JumpOnTimeline" />
-                    </StackPanel>
-                </Grid>
-                <Grid x:Name="ProjectPlaybackRow" Visibility="Collapsed" ColumnSpacing="10">
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                    <ScrollViewer x:Name="ProjectTimelineScroll" HorizontalScrollBarVisibility="Auto" HorizontalScrollMode="Enabled"
-                                  VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled" ZoomMode="Disabled"
-                                  ScrollViewer.IsHorizontalScrollChainingEnabled="False"
-                                  AutomationProperties.Name="{StaticResource TimelineScroll}" SizeChanged="TimelineViewportChanged">
-                    <Grid x:Name="ProjectTimelineContent" HorizontalAlignment="Left" SizeChanged="TimelineContentChanged">
-                        <Grid x:Name="ProjectTimeline" Height="14" VerticalAlignment="Center" Margin="9,0" IsHitTestVisible="False">
-                            <Grid.Resources><SolidColorBrush x:Key="RenderingSegmentBrush" Color="#FFFFAA35" /></Grid.Resources>
+                <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                    <TextBlock Text="{StaticResource ProjectRecording}" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                    <TextBlock x:Name="ProjectProgress" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                </StackPanel>
+                <StackPanel x:Name="ProjectPlaybackRow" Visibility="Collapsed" Spacing="4">
+                    <Grid x:Name="TimelineViewport" SizeChanged="TimelineViewportChanged" ActualThemeChanged="TimelineThemeChanged">
+                        <ScrollViewer x:Name="ProjectTimelineScroll" HorizontalScrollBarVisibility="Auto" HorizontalScrollMode="Enabled"
+                                      VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled" ZoomMode="Disabled"
+                                      ScrollViewer.IsHorizontalScrollChainingEnabled="False" IsTabStop="True"
+                                      AutomationProperties.Name="{StaticResource SeekRecording}"
+                                      ViewChanged="TimelineViewChanged">
+                            <Border x:Name="ProjectTimelineContent" Height="88" Background="Transparent" HorizontalAlignment="Left"
+                                    SizeChanged="TimelineContentChanged" PointerPressed="PressTimeline" PointerReleased="ReleaseTimeline"
+                                    PointerCaptureLost="CancelTimelineDrag" PointerCanceled="CancelTimelineDrag" PointerMoved="ProjectTimelineHover"
+                                    PointerExited="ProjectTimelineLeave" Tapped="TapTimeline" RightTapped="OpenTimelineSegmentMenu" />
+                        </ScrollViewer>
+                        <Grid Height="88" VerticalAlignment="Top" IsHitTestVisible="False">
+                            <Grid.RowDefinitions><RowDefinition Height="22" /><RowDefinition Height="66" /></Grid.RowDefinitions>
+                            <Canvas x:Name="TimelineRuler" Background="{ThemeResource ControlFillColorSecondaryBrush}" />
+                            <Image x:Name="TimelineWaveImage" Grid.Row="1" Stretch="Fill" />
+                            <Canvas Grid.RowSpan="2">
+                                <Border x:Name="TimelineRangePreview" Height="88" Visibility="Collapsed" Opacity="0.35"
+                                        Background="{ThemeResource AccentFillColorDefaultBrush}" />
+                            </Canvas>
+                            <Border x:Name="TimelinePlayhead" Grid.RowSpan="2" Width="2" HorizontalAlignment="Left"
+                                    Background="{ThemeResource TextFillColorPrimaryBrush}" Visibility="Collapsed">
+                                <Border.RenderTransform><TranslateTransform x:Name="TimelinePlayheadOffset" /></Border.RenderTransform>
+                            </Border>
                         </Grid>
-                        <Slider x:Name="ProjectSeek" Minimum="0" Maximum="1" StepFrequency="0.01" IsThumbToolTipEnabled="False" VerticalAlignment="Center"
-                                AutomationProperties.Name="{StaticResource SeekRecording}" ValueChanged="SeekProject"
-                                PointerMoved="ProjectTimelineHover" PointerExited="ProjectTimelineLeave" RightTapped="OpenTimelineSegmentMenu">
-                            <Slider.Resources>
-                                <SolidColorBrush x:Key="SliderTrackFill" Color="Transparent" />
-                                <SolidColorBrush x:Key="SliderTrackFillPointerOver" Color="Transparent" />
-                                <SolidColorBrush x:Key="SliderTrackFillPressed" Color="Transparent" />
-                                <SolidColorBrush x:Key="SliderTrackValueFill" Color="Transparent" />
-                                <SolidColorBrush x:Key="SliderTrackValueFillPointerOver" Color="Transparent" />
-                                <SolidColorBrush x:Key="SliderTrackValueFillPressed" Color="Transparent" />
-                            </Slider.Resources>
-                        </Slider>
                     </Grid>
-                    </ScrollViewer>
-                    <TextBlock x:Name="ProjectPlaybackTime" Grid.Column="1" Margin="0,6,0,0" VerticalAlignment="Top" />
-                </Grid>
+                    <Grid ColumnSpacing="8" RowSpacing="4">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                        <StackPanel x:Name="TimelineTools" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Left">
+                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                <Button x:Name="TimelinePointerTool" Style="{StaticResource ActiveTimelineToolStyle}" Tag="Pointer"
+                                              ToolTipService.ToolTip="{StaticResource TimelinePointerTool}" AutomationProperties.Name="{StaticResource TimelinePointerTool}"
+                                              AutomationProperties.ItemStatus="{StaticResource TimelineActiveTool}"
+                                              Click="ChangeTimelineTool">
+                                    <Viewbox Width="16" Height="16">
+                                        <Path Stroke="{Binding Foreground, ElementName=TimelinePointerTool}" StrokeThickness="1.4"
+                                              Data="M 2,1 L 13,10 L 8,10 L 6,15 Z" />
+                                    </Viewbox>
+                                </Button>
+                                <Button x:Name="TimelineRangeTool" Style="{StaticResource RecordingActionStyle}" Tag="Range"
+                                              ToolTipService.ToolTip="{StaticResource TimelineRangeTool}" AutomationProperties.Name="{StaticResource TimelineRangeTool}"
+                                              Click="ChangeTimelineTool">
+                                    <Viewbox Width="16" Height="16">
+                                        <Path Stroke="{Binding Foreground, ElementName=TimelineRangeTool}" StrokeThickness="1.4"
+                                              Data="M 4,2 H 1 V 5 M 11,2 H 14 V 5 M 1,10 V 13 H 4 M 14,10 V 13 H 11 M 7.5,2 V 13" />
+                                    </Viewbox>
+                                </Button>
+                                <Button x:Name="TimelineHandTool" Style="{StaticResource RecordingActionStyle}" Tag="Hand"
+                                        ToolTipService.ToolTip="{StaticResource TimelineHandTool}" AutomationProperties.Name="{StaticResource TimelineHandTool}"
+                                        Click="ChangeTimelineTool">
+                                    <Viewbox Width="17" Height="17">
+                                        <Path Stroke="{Binding Foreground, ElementName=TimelineHandTool}" StrokeThickness="1.3" StrokeLineJoin="Round"
+                                              Data="M 5,8 V 3 A 1,1 0 0 1 7,3 V 7 V 2 A 1,1 0 0 1 9,2 V 7 V 3 A 1,1 0 0 1 11,3 V 8 V 5 A 1,1 0 0 1 13,5 V 10 C 13,13 11,15 8,15 H 7 C 5,15 4,13 3,11 L 2,9 A 1,1 0 0 1 3.5,8 L 5,9 Z" />
+                                    </Viewbox>
+                                </Button>
+                            </StackPanel>
+                            <Border Width="1" Height="18" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                <Button x:Name="TimelineZoomOut" Content="&#xE71F;" FontFamily="Segoe Fluent Icons" Style="{StaticResource RecordingActionStyle}"
+                                        ToolTipService.ToolTip="{StaticResource TimelineZoomOut}" AutomationProperties.Name="{StaticResource TimelineZoomOut}" Click="ChangeTimelineZoom" Tag="-1" />
+                                <Button x:Name="TimelineZoomReset" Content="{StaticResource FitTimeline}" Style="{StaticResource SubtleButtonStyle}"
+                                        ToolTipService.ToolTip="{StaticResource FitTimeline}" AutomationProperties.Name="{StaticResource FitTimeline}" Click="ChangeTimelineZoom" Tag="0" />
+                                <Button x:Name="TimelineZoomIn" Content="&#xE8A3;" FontFamily="Segoe Fluent Icons" Style="{StaticResource RecordingActionStyle}"
+                                        ToolTipService.ToolTip="{StaticResource TimelineZoomIn}" AutomationProperties.Name="{StaticResource TimelineZoomIn}" Click="ChangeTimelineZoom" Tag="1" />
+                                <Button x:Name="TimelineZoomSelection" Style="{StaticResource RecordingActionStyle}"
+                                        ToolTipService.ToolTip="{StaticResource ZoomTimelineSelection}" AutomationProperties.Name="{StaticResource ZoomTimelineSelection}" Click="ZoomToTimelineSelection">
+                                    <Viewbox Width="17" Height="17">
+                                        <Path Stroke="{Binding Foreground, ElementName=TimelineZoomSelection}" StrokeThickness="1.4"
+                                              Data="M 0,1 L 0,13 M 14,1 L 14,13 M 2,7 L 6,7 M 4,5 L 6,7 L 4,9 M 12,7 L 8,7 M 10,5 L 8,7 L 10,9" />
+                                    </Viewbox>
+                                </Button>
+                            </StackPanel>
+                        </StackPanel>
+                        <StackPanel x:Name="TimelineControls" Grid.Column="1" Orientation="Horizontal" Spacing="4" HorizontalAlignment="Center">
+                            <Button x:Name="StartTimelineButton" Style="{StaticResource RecordingActionStyle}" Tag="track"
+                                    ToolTipService.ToolTip="{StaticResource StartTimeline}" AutomationProperties.Name="{StaticResource StartTimeline}" Click="JumpOnTimeline">
+                                <Path Style="{StaticResource TimelineTransportIconStyle}" Stroke="{Binding Foreground, ElementName=StartTimelineButton}"
+                                      Data="M 1,1 V 13 M 13,1 L 3,7 L 13,13 Z" />
+                            </Button>
+                            <Button x:Name="PreviousSegmentButton" Style="{StaticResource RecordingActionStyle}" Tag="previous"
+                                    ToolTipService.ToolTip="{StaticResource PreviousSegment}" AutomationProperties.Name="{StaticResource PreviousSegment}" Click="JumpOnTimeline">
+                                <Path Style="{StaticResource TimelineTransportIconStyle}" Stroke="{Binding Foreground, ElementName=PreviousSegmentButton}"
+                                      Data="M 0,7 L 7,1 V 13 Z M 7,7 L 14,1 V 13 Z" />
+                            </Button>
+                            <Button x:Name="StopProjectButton" Style="{StaticResource RecordingActionStyle}" Tag="stop"
+                                    ToolTipService.ToolTip="{StaticResource StopProjectPlayback}" AutomationProperties.Name="{StaticResource StopProjectPlayback}" Click="JumpOnTimeline">
+                                <Path Style="{StaticResource TimelineTransportIconStyle}" Stroke="{Binding Foreground, ElementName=StopProjectButton}"
+                                      Data="M 1,1 H 12 V 12 H 1 Z" />
+                            </Button>
+                            <Button x:Name="PlayProjectButton" Style="{StaticResource RecordingActionStyle}"
+                                    ToolTipService.ToolTip="{StaticResource PlayProject}" AutomationProperties.Name="{StaticResource PlayProject}" Click="PlayProject">
+                                <Grid Width="16" Height="16">
+                                    <Path x:Name="PlayProjectIcon" Style="{StaticResource TimelineTransportIconStyle}" Stroke="{Binding Foreground, ElementName=PlayProjectButton}"
+                                          Data="M 3,1 L 14,8 L 3,15 Z" />
+                                    <Path x:Name="PauseProjectIcon" Visibility="Collapsed" Style="{StaticResource TimelineTransportIconStyle}"
+                                          Stroke="{Binding Foreground, ElementName=PlayProjectButton}" Data="M 3,2 H 6 V 14 H 3 Z M 10,2 H 13 V 14 H 10 Z" />
+                                </Grid>
+                            </Button>
+                            <Button x:Name="NextSegmentButton" Style="{StaticResource RecordingActionStyle}" Tag="next"
+                                    ToolTipService.ToolTip="{StaticResource NextSegment}" AutomationProperties.Name="{StaticResource NextSegment}" Click="JumpOnTimeline">
+                                <Path Style="{StaticResource TimelineTransportIconStyle}" Stroke="{Binding Foreground, ElementName=NextSegmentButton}"
+                                      Data="M 0,1 L 7,7 L 0,13 Z M 7,1 L 14,7 L 7,13 Z" />
+                            </Button>
+                        </StackPanel>
+                        <TextBlock x:Name="ProjectPlaybackTime" Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    </Grid>
+                </StackPanel>
             </StackPanel>
             <ProgressBar x:Name="Progress" Visibility="Collapsed" />
-            <Grid ColumnSpacing="8">
+            <Grid ColumnSpacing="8" SizeChanged="ProjectActionBarSizeChanged">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
                 <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
                     <TextBlock x:Name="JobStatus" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                     <TextBlock x:Name="JobElapsed" Visibility="Collapsed" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
@@ -805,22 +891,34 @@
                         </Flyout>
                     </Button.Flyout>
                 </Button>
-                <Button x:Name="CancelButton" Grid.Column="2" Visibility="Collapsed" Click="CancelSpeech">
-                    <StackPanel Orientation="Horizontal" Spacing="7">
-                        <FontIcon Glyph="&#xE711;" FontSize="14" /><TextBlock x:Name="CancelButtonText" Text="{StaticResource Cancel}" />
-                    </StackPanel>
-                </Button>
-                <Button x:Name="RegenerateSegmentButton" Grid.Column="3" Click="RegenerateSegment" IsEnabled="False"
-                        AutomationProperties.Name="{StaticResource RegenerateSegment}">
-                    <StackPanel Orientation="Horizontal" Spacing="7">
-                        <FontIcon Glyph="&#xE72C;" FontSize="14" /><TextBlock Text="{StaticResource RegenerateSegment}" />
-                    </StackPanel>
-                </Button>
-                <Button x:Name="SpeakButton" Grid.Column="4" IsEnabled="False" Style="{StaticResource AccentButtonStyle}" Click="Synthesize">
-                    <StackPanel Orientation="Horizontal" Spacing="7">
-                        <FontIcon x:Name="SpeakButtonIcon" Glyph="&#xE189;" FontSize="14" /><TextBlock x:Name="SpeakButtonText" Text="{StaticResource Generate}" />
-                    </StackPanel>
-                </Button>
+                <StackPanel x:Name="ProjectCommands" Grid.Column="2" HorizontalAlignment="Right" Orientation="Horizontal" Spacing="8">
+                    <Button x:Name="CancelButton" Visibility="Collapsed" Click="CancelSpeech" AutomationProperties.Name="{StaticResource Cancel}">
+                        <StackPanel Orientation="Horizontal" Spacing="7">
+                            <FontIcon Glyph="&#xE711;" FontSize="14" /><TextBlock Text="{StaticResource Cancel}" />
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="RegenerateSegmentButton" Click="RegenerateSegment" IsEnabled="False" AutomationProperties.Name="{StaticResource RegenerateSegment}">
+                        <StackPanel Orientation="Horizontal" Spacing="7">
+                            <FontIcon x:Name="RegenerateSegmentIcon" Glyph="&#xE72C;" FontSize="14" />
+                            <TextBlock x:Name="RegenerateSegmentText" Text="{StaticResource RegenerateSegment}" />
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="RegenerateProjectButton" Visibility="Collapsed" Click="RegenerateProject" AutomationProperties.Name="{StaticResource RegenerateProject}">
+                        <StackPanel Orientation="Horizontal" Spacing="7">
+                            <FontIcon Glyph="&#xE72C;" FontSize="14" /><TextBlock Text="{StaticResource RegenerateProject}" />
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="ExportProjectButton" Visibility="Collapsed" Style="{StaticResource SecondaryProjectActionStyle}" Click="ExportProject">
+                        <StackPanel Orientation="Horizontal" Spacing="7">
+                            <FontIcon Glyph="&#xE74E;" FontSize="14" /><TextBlock x:Name="ExportProjectText" Text="{StaticResource ExportSynthesis}" />
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="SpeakButton" IsEnabled="False" Style="{StaticResource PrimaryProjectActionStyle}" Click="Synthesize">
+                        <StackPanel Orientation="Horizontal" Spacing="7">
+                            <FontIcon x:Name="SpeakButtonIcon" Glyph="&#xE189;" FontSize="14" /><TextBlock x:Name="SpeakButtonText" Text="{StaticResource Generate}" />
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
             </Grid>
         </StackPanel>
       </Grid>

@@ -574,7 +574,13 @@ public sealed partial class MainWindow
     {
         if (RegenerateSegmentButton is null || MergeSegmentsButton is null || ProjectOptionsButton is null) return;
         var editable = ProjectEditable;
-        NewProjectButton.IsEnabled = OpenProjectButton.IsEnabled = SaveProjectButton.IsEnabled = ProjectOptionsButton.IsEnabled = editable;
+        NewProjectButton.IsEnabled = OpenProjectButton.IsEnabled = SaveProjectButton.IsEnabled = editable;
+        ProjectOptionsButton.IsEnabled = editable || renderingProject && !confirmingProjectCancel;
+        ProjectNewItem.IsEnabled = ProjectOpenItem.IsEnabled = ProjectSaveItem.IsEnabled =
+            ProjectSaveAsItem.IsEnabled = ProjectFolderItem.IsEnabled = ImportProjectTextItem.IsEnabled =
+            IncludeProjectVoices.IsEnabled = LongSectionWarningsOption.IsEnabled = editable;
+        ProjectClearAudioItem.Text = L(renderingProject ? "ClearSynthesis" : "ClearAudio");
+        ProjectClearAudioItem.IsEnabled = CanRequestProjectClear;
         ProjectTitle.IsReadOnly = SpeechText.IsReadOnly = !editable;
         var target = VoiceTarget;
         var canSetVoice = editable && target is not null;
@@ -585,15 +591,15 @@ public sealed partial class MainWindow
         ClearVoiceButton.Visibility = hasVoice ? Visibility.Visible : Visibility.Collapsed;
         ClearVoiceButton.IsEnabled = canSetVoice;
         SelectUnassignedButton.IsEnabled = editable && !pendingProjectPlan;
-        RecalculateSegmentsButton.IsEnabled = editable && !pendingProjectPlan && !confirmingSegmentRecalculation &&
+        ProjectRecalculateItem.IsEnabled = editable && !pendingProjectPlan && !confirmingSegmentRecalculation &&
             (projectParts.Count > 1 || project!.Cuts.Count > 0 || project.FixedSections.Count > 0);
         PlayProjectButton.IsEnabled = !pendingProjectPlan && CanPlayAtCursor;
-        RegenerateSegmentButton.IsEnabled = SelectedPart is { } part && CanRegeneratePart(part);
+        UpdateSegmentSynthesisAction();
         ChaptersButton.Visibility = project is { Chapters.Count: > 0 } ? Visibility.Visible : Visibility.Collapsed;
         ChaptersButton.IsEnabled = !choosingFile && !pendingProjectPlan;
         var timelineStatus = selectedTimelineParts.Count > 1 ? L("TimelineSelectionCount", selectedTimelineParts.Count) : "";
-        if (AutomationProperties.GetItemStatus(ProjectSeek) != timelineStatus)
-            AutomationProperties.SetItemStatus(ProjectSeek, timelineStatus);
+        if (AutomationProperties.GetItemStatus(ProjectTimelineScroll) != timelineStatus)
+            AutomationProperties.SetItemStatus(ProjectTimelineScroll, timelineStatus);
         UpdateEditorSegmentCommands(editable);
         UpdateTimelineNavigation();
         UpdateTextSearchActions();

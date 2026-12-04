@@ -5,7 +5,7 @@
 [Setup]
 AppId={{00B0178B-5265-4AEB-9B5E-8774631E4F6A}
 AppName=Qwen3 TTS Forge
-AppVersion=1.9.9
+AppVersion=1.9.10
 AppPublisher=Tor-del
 AppPublisherURL=https://github.com/Tor-del/Qwen3-TTS-Forge
 AppUpdatesURL=https://github.com/Tor-del/Qwen3-TTS-Forge/releases/latest

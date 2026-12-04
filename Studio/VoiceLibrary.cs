@@ -22,6 +22,11 @@ internal sealed class VoiceLibrary(string root)
         [".wav", ".mp3", ".flac", ".m4a", ".ogg", ".opus", ".aac", ".webm", ".aiff"];
     public const long MaxSampleBytes = 20 * 1024 * 1024;
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
+    private static readonly HashSet<Guid> StarterNarratorIds =
+    [
+        new("f8593140-744e-5fda-b0e5-179ff2a521e7"), // Mikhail
+        new("c39b6d5d-885c-5b01-82e0-3799ca433308")  // Irina
+    ];
     private static readonly HashSet<Guid> OriginalStarterIds =
     [
         new("38b518da-9072-5c76-be6e-e396638aa2b0"),
@@ -70,6 +75,12 @@ internal sealed class VoiceLibrary(string root)
         return voice;
     }
 
+    public async Task RestoreAsync(SavedVoice voice, Stream audio, CancellationToken cancellation)
+    {
+        try { await SaveNewVoiceAsync(voice, audio, cancellation).ConfigureAwait(false); }
+        catch (IOException) when (Load().Any(existing => existing.Id == voice.Id)) { }
+    }
+
     public async Task<bool> SeedStarterVoicesAsync(string assets, CancellationToken cancellation)
     {
         if (!Directory.Exists(assets)) return false;
@@ -89,7 +100,7 @@ internal sealed class VoiceLibrary(string root)
                     await UpdateAsync(existing with { Synthesis = voice.SynthesisSettings }, cancellation).ConfigureAwait(false);
                 continue;
             }
-            if (Directory.Exists(VoiceFolder(voice.Id))) continue;
+            if (!StarterNarratorIds.Contains(voice.Id) || Directory.Exists(VoiceFolder(voice.Id))) continue;
             using var audio = File.OpenRead(source.SamplePath(voice));
             try { await SaveNewVoiceAsync(voice, audio, cancellation).ConfigureAwait(false); }
             catch (IOException) when (Directory.Exists(VoiceFolder(voice.Id))) { }

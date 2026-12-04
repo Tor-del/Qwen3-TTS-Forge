@@ -40,16 +40,17 @@ public sealed partial class MainWindow
         };
         var extension = Path.GetExtension(activationPath);
         Exception? loadError = null;
+        var activationCanceled = false;
         if (string.Equals(extension, ".q3fp", StringComparison.OrdinalIgnoreCase))
         {
             try
             {
-                await LoadProject(activationPath!);
-                Navigation.SelectedItem = StudioTab;
+                if (await LoadProject(activationPath!)) Navigation.SelectedItem = StudioTab;
+                else activationCanceled = true;
             }
             catch (Exception error) { loadError = error; }
         }
-        if (project is null && File.Exists(ProjectPointer))
+        if (!closed && !activationCanceled && project is null && File.Exists(ProjectPointer))
         {
             try
             {
@@ -96,27 +97,65 @@ public sealed partial class MainWindow
         finally { File.Delete(stage); }
     }
 
-    private async Task LoadProject(string path)
+    private async Task<bool> LoadProject(string path)
     {
         path = Path.GetFullPath(path);
-        if (string.Equals(path, projectPath, StringComparison.OrdinalIgnoreCase)) return;
+        if (string.Equals(path, projectPath, StringComparison.OrdinalIgnoreCase)) return true;
         var nextLock = LockProject(path);
         var adopted = false;
+        string? legacyStage = null;
         try
         {
-            var database = new ProjectFiles(path);
             var loaded = await Task.Run(() =>
             {
-                if (ProjectFiles.IsLegacy(path)) ProjectFiles.Upgrade(path);
-                return (database.Read(), database.Voices(), database.Segments());
+                if (ProjectFiles.IsLegacy(path))
+                {
+                    legacyStage = path + $".{Guid.NewGuid():N}.tmp";
+                    ProjectFiles.Upgrade(path, legacyStage);
+                }
+                var database = new ProjectFiles(legacyStage ?? path);
+                var next = database.Read(out var migrated);
+                return (Database: database, Project: next, Migrated: migrated, Embedded: database.Voices(), Segments: database.Segments());
             });
-            if (closed) return;
+            if (closed) return false;
+            var resolution = await ResolveMissingProjectVoices(loaded.Project, loaded.Embedded, loaded.Segments);
+            if (closed || resolution is not { } choices) return false;
+            var (embedded, segments) = await Task.Run(() =>
+            {
+                if (choices.Replacements.Count > 0)
+                {
+                    var oldParts = loaded.Project.Parts();
+                    loaded.Project.Voices = loaded.Project.Voices.Select(range =>
+                        range.Voice is { } id && choices.Replacements.TryGetValue(id, out var replacement)
+                            ? range with { Voice = replacement } : range).ToList();
+                    var keyChanges = oldParts.Zip(loaded.Project.Parts())
+                        .Where(pair => pair.First.Key != pair.Second.Key)
+                        .Select(pair => (pair.Second.Key,
+                            pair.First.Settings == pair.Second.Settings && loaded.Segments.ContainsKey(pair.First.Key)
+                                ? pair.First.Key : null))
+                        .ToArray();
+                    loaded.Database.Save(loaded.Project, library, localProjectVoices, segmentKeyChanges: keyChanges);
+                    return (loaded.Database.Voices(), loaded.Database.Segments());
+                }
+                if (choices.Imported && loaded.Project.IncludeVoices)
+                {
+                    loaded.Database.Save(loaded.Project, library, localProjectVoices);
+                    return (loaded.Database.Voices(), loaded.Segments);
+                }
+                if (loaded.Migrated) loaded.Database.SaveMigratedManifest(loaded.Project);
+                return (loaded.Embedded, loaded.Segments);
+            });
+            if (closed) return false;
+            if (legacyStage is not null) File.Move(legacyStage, path, overwrite: true);
             adopted = true;
-            ApplyProject(loaded.Item1, path, nextLock, database, loaded.Item2, loaded.Item3);
+            ApplyProject(loaded.Project, path, nextLock, new ProjectFiles(path), embedded, segments);
+            if (choices.Imported) RefreshVoices(SelectedVoice?.Id);
+            return true;
         }
         finally
         {
             if (!adopted) { nextLock.ReleaseMutex(); nextLock.Dispose(); }
+            if (legacyStage is not null) File.Delete(legacyStage);
         }
     }
 
@@ -141,6 +180,7 @@ public sealed partial class MainWindow
         project = next;
         projectPath = path;
         projectDatabase = database;
+        ResetTimelineWaveforms();
         embeddedProjectVoices = embedded;
         recordedSegments = segments;
         projectDirty = false;
@@ -150,7 +190,7 @@ public sealed partial class MainWindow
         selectedPart = -1;
         selectedTimelineParts.Clear();
         timelineCursor = 0;
-        SetTimelineZoom(0);
+        SetTimelineZoom(1);
         applyingProject = true;
         try
         {

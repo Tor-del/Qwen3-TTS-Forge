@@ -42,9 +42,7 @@ public sealed partial class MainWindow : Window
         InitializeComponent();
         IncludeProjectVoices.RegisterPropertyChangedCallback(ToggleMenuFlyoutItem.IsCheckedProperty, ProjectVoiceEmbeddingChanged);
         LongSectionWarningsOption.RegisterPropertyChangedCallback(ToggleMenuFlyoutItem.IsCheckedProperty, ProjectLongWarningsChanged);
-        ProjectSeek.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler(PressTimeline), true);
-        ProjectSeek.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler(ReleaseTimeline), true);
-        ProjectSeek.AddHandler(UIElement.PointerCaptureLostEvent, new PointerEventHandler(ReleaseTimeline), true);
+        ProjectTimelineScroll.AddHandler(UIElement.KeyDownEvent, new KeyEventHandler(TimelineKeyDown), true);
         WindowRoot.AddHandler(UIElement.PointerWheelChangedEvent, new PointerEventHandler(ScrollHoveredPane), true);
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "QwenTtsStudio.ico"));
         var display = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Primary);
@@ -81,8 +79,6 @@ public sealed partial class MainWindow : Window
     {
         if (SpeakButton is not null)
         {
-            SpeakButton.Visibility = RegenerateSegmentButton.Visibility =
-                renderingProject || (Navigation.SelectedItem as PivotItem) == StudioTab ? Visibility.Visible : Visibility.Collapsed;
             ProjectRecordingPanel.Visibility = (Navigation.SelectedItem as PivotItem) == StudioTab && project is not null
                 ? Visibility.Visible : Visibility.Collapsed;
             if ((Navigation.SelectedItem as PivotItem) != StudioTab) PauseProjectPlayback();
@@ -97,20 +93,9 @@ public sealed partial class MainWindow : Window
         if (SpeakButton is null)
             return;
         var available = activeJob is null && !confirmingProjectCancel && !choosingFile && setupJob is null && !editingVoice && !MicrophoneBusy;
-        SpeakButton.Visibility = RegenerateSegmentButton.Visibility =
-            renderingProject || (Navigation.SelectedItem as PivotItem) == StudioTab ? Visibility.Visible : Visibility.Collapsed;
-        var action = renderingProject ? projectPause is null ? "PauseSynthesis" : "ResumeSynthesis" :
-            !pendingProjectPlan && AllProjectPartsReady ? "ExportSynthesis" : readyPartCount > 0 ? "ResumeSynthesis" : "Generate";
-        SpeakButtonText.Text = L(action);
-        SpeakButtonIcon.Glyph = action switch { "PauseSynthesis" => "\uE769", "Generate" => "\uE189", "ExportSynthesis" => "\uE74E", _ => "\uE768" };
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(SpeakButton, SpeakButtonText.Text);
-        var canClear = (Navigation.SelectedItem as PivotItem) == StudioTab && CanClearProjectAudio;
-        CancelButton.Visibility = activeJob is not null || canClear ? Visibility.Visible : Visibility.Collapsed;
-        CancelButton.IsEnabled = !confirmingProjectCancel && (activeJob is { IsCancellationRequested: false } || canClear);
-        CancelButtonText.Text = L(renderingProject ? "ClearSynthesis" : canClear ? "ClearAudio" : "Cancel");
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(CancelButton, CancelButtonText.Text);
-        SpeakButton.IsEnabled = renderingProject ? !confirmingProjectCancel && canPauseProject && activeJob is { IsCancellationRequested: false } :
-            action == "ExportSynthesis" ? CanExportProjectAudio : ready && available && !pendingProjectPlan && CanRenderProject;
+        UpdateProjectAudioActions();
+        CancelButton.Visibility = activeJob is not null && !renderingProject ? Visibility.Visible : Visibility.Collapsed;
+        CancelButton.IsEnabled = activeJob is { IsCancellationRequested: false } && !renderingProject;
         InterfaceLanguage.IsEnabled = available && !checking;
         UpdateSetupActions();
         UpdateVoiceActions();
@@ -143,7 +128,6 @@ public sealed partial class MainWindow : Window
     private async void Synthesize(object sender, RoutedEventArgs args)
     {
         if (renderingProject) ToggleProjectPause();
-        else if (CanExportProjectAudio) await ExportProjectAudio();
         else await RenderProject();
     }
 
@@ -227,10 +211,9 @@ public sealed partial class MainWindow : Window
         if (JobElapsed.Text != label) JobElapsed.Text = label;
     }
 
-    private async void CancelSpeech(object sender, RoutedEventArgs args)
+    private void CancelSpeech(object sender, RoutedEventArgs args)
     {
-        if (renderingProject || CanClearProjectAudio) { await CancelProjectAndClear(); return; }
-        if (activeJob is not { IsCancellationRequested: false } job) return;
+        if (renderingProject || activeJob is not { IsCancellationRequested: false } job) return;
         CancelButton.IsEnabled = false;
         job.Cancel();
         UpdateActions();
